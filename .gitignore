@@ -1,0 +1,6 @@
+node_modules/
+dist/
+lib/
+*.res.mjs
+.DS_Store
+.data/

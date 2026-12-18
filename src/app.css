@@ -1,0 +1,271 @@
+@import "tailwindcss";
+/* A phone with no bold mono font would not show which letter is next. */
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-600.css";
+@import "@fontsource/jost/400.css";
+@import "@fontsource/jost/600.css";
+
+/* Git ignores the compiled files, so Tailwind reads the ReScript sources. */
+@source "./**/*.res";
+
+/* A small telephone, with the bars of its browser. */
+@custom-variant short (@media (max-height: 640px));
+
+/* A theme gives a value to each token. Tailwind makes the classes from the
+   names, such as bg-act or rounded-box. Inline: a sample of a theme in the
+   settings has its own values. */
+@theme inline {
+  --font-sans: var(--sans);
+  --font-title: var(--title);
+  --radius-btn: var(--btn);
+  --radius-box: var(--box);
+
+  --color-*: initial;
+  /* A field, or the chosen line of a list. */
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  /* The circles and the signs. */
+  --color-sign: var(--sign);
+  /* What happens now: a message that arrives, the mark of a letter, the own line. */
+  --color-live: var(--live);
+  --color-on-live: var(--on-live);
+  /* The answer of a person, and each letter that they key: good or wrong. */
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-on-answer: var(--on-answer);
+  /* The main button. */
+  --color-act: var(--act);
+  --color-on-act: var(--on-act);
+  /* A toggle that is on. */
+  --color-chosen: var(--chosen);
+  --color-on-chosen: var(--on-chosen);
+}
+
+/* Synthwave '84, with the colors of maia, lea and cricri. */
+:root,
+[data-theme="synthwave"],
+.theme-synthwave {
+  color-scheme: dark;
+  --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --title: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --btn: 0.5rem;
+  --box: 0.75rem;
+  --outside: #0d0b14;
+  --page: radial-gradient(140% 70% at 50% 0, #3c2a5e, #262335 55%, #171520);
+  --gap: #262335;
+  --card: #2a2139;
+  --ink: #f4eefa;
+  --muted: #a9aeda;
+  --soft: #5a5fa5;
+  --faint: #3d3358;
+  --sign: #36f9f6;
+  --live: #ff7edb;
+  --on-live: #171520;
+  --good: #72f1b8;
+  --bad: #ff7480;
+  --on-answer: #171520;
+  --act: #ff7edb;
+  --on-act: #171520;
+  --chosen: #36f9f6;
+  --on-chosen: #171520;
+  --glow: 0 0 24px #ff7edb59;
+  --glow-text: 0 0 18px #ff7edb99;
+}
+
+/* The same neon by day. */
+[data-theme="dawn"],
+.theme-dawn {
+  color-scheme: light;
+  --outside: #d9d2ee;
+  --page: radial-gradient(140% 70% at 50% 0, #ffe3f6, #f3effc 55%, #ebe6f7);
+  --gap: #f3effc;
+  --card: #ffffff;
+  --ink: #2a2139;
+  --muted: #5f588a;
+  --soft: #a79fd0;
+  --faint: #d9d2ee;
+  --sign: #0b7480;
+  --live: #b81f86;
+  --on-live: #ffffff;
+  --good: #12794f;
+  --bad: #c22a3f;
+  --on-answer: #ffffff;
+  --act: #b81f86;
+  --on-act: #ffffff;
+  --chosen: #0b7480;
+  --on-chosen: #ffffff;
+  --glow: 0 0 20px #b81f8640;
+  --glow-text: none;
+}
+
+/* The two sober themes: one face, round corners, no glow. */
+[data-theme="paper"],
+.theme-paper,
+[data-theme="night"],
+.theme-night {
+  --sans: Jost, Futura, Helvetica, sans-serif;
+  --title: Jost, Futura, Helvetica, sans-serif;
+  --btn: 9999px;
+  --box: 1.75rem;
+  --glow: none;
+  --glow-text: none;
+}
+
+[data-theme="paper"],
+.theme-paper {
+  color-scheme: light;
+  --outside: #dedacf;
+  --page: #f7f5f0;
+  --gap: #f7f5f0;
+  --card: #fffdf8;
+  --ink: #1c1c1c;
+  --muted: #6f6a60;
+  --soft: #b9b4a8;
+  --faint: #dedacf;
+  --sign: #1c1c1c;
+  --live: #c8553d;
+  --on-live: #fffdf8;
+  --good: #2c7a4b;
+  --bad: #a3182a;
+  --on-answer: #fffdf8;
+  --act: #1c1c1c;
+  --on-act: #f7f5f0;
+  --chosen: #1c1c1c;
+  --on-chosen: #f7f5f0;
+}
+
+[data-theme="night"],
+.theme-night {
+  color-scheme: dark;
+  --outside: #0b0a0a;
+  --page: #141312;
+  --gap: #141312;
+  --card: #1f1d1a;
+  --ink: #f0ece2;
+  --muted: #a39d90;
+  --soft: #5c574d;
+  --faint: #35322c;
+  --sign: #f0ece2;
+  --live: #e58a72;
+  --on-live: #141312;
+  --good: #8fce9e;
+  --bad: #ff6f61;
+  --on-answer: #141312;
+  --act: #f0ece2;
+  --on-act: #141312;
+  --chosen: #f0ece2;
+  --on-chosen: #141312;
+}
+
+/* A sample of a theme: the page of this theme, in a button. */
+.sample {
+  background: var(--page);
+  color: var(--ink);
+}
+
+.glow {
+  box-shadow: var(--glow);
+}
+
+.glow-text {
+  text-shadow: var(--glow-text);
+}
+
+/* The screens are drawn for 390 by 760 points. Each size is in rem, so the
+   whole drawing grows with the screen: a telephone can give a page 360 points
+   or 620. Never smaller than the drawing, so that each target keeps its 48
+   points. */
+html {
+  font-size: clamp(16px, min(4.1026vw, 2.1053svh), 32px);
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--outside);
+  color: var(--ink);
+  font-family: var(--sans);
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The whole screen of a telephone or a tablet that stands. */
+.phone {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--page);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+/* A wide screen shows the same column in its middle. */
+@media (orientation: landscape) {
+  .phone {
+    max-width: 27rem;
+  }
+}
+
+/* The place to key: the browser takes no gesture there. */
+.key {
+  touch-action: none;
+}
+
+button:active {
+  transform: scale(0.96);
+}
+
+/* An answer comes: its mark and its circle grow, then take their size. */
+@keyframes tells {
+  from {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+}
+
+.tells {
+  animation: tells 0.28s ease-out;
+}
+
+@keyframes plays {
+  from {
+    box-shadow: 0 0 0 6px var(--gap), 0 0 0 10px var(--live);
+  }
+  to {
+    box-shadow: 0 0 0 12px var(--gap), 0 0 0 15px var(--live);
+  }
+}
+
+.plays {
+  animation: plays 0.4s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tells {
+    animation: none;
+  }
+
+  .plays {
+    animation: none;
+    box-shadow: 0 0 0 8px var(--gap), 0 0 0 12px var(--live);
+  }
+}

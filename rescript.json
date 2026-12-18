@@ -1,0 +1,9 @@
+{
+  "name": "morse",
+  "sources": [{ "dir": "src", "subdirs": true }],
+  "package-specs": { "module": "esmodule", "in-source": true },
+  "suffix": ".res.mjs",
+  "jsx": { "version": 4 },
+  "warnings": { "error": "+a" },
+  "dependencies": ["@rescript/react", "tilia", "@tilia/react", "@tilia/query"]
+}

@@ -1,0 +1,37 @@
+// The progress of a person in one language.
+
+type t = {
+  /** The level reached, from 1. */
+  level: int,
+  /** The rounds passed in this level. */
+  round: int,
+  points: int,
+}
+
+let start = {level: 1, round: 0, points: 0}
+let levels = 5
+
+/** A round ends. It moves the progress when it is the next round, and the
+ answers are good. */
+let ends = (progress, level, round, correct) =>
+  if correct < Rounds.enough || level != progress.level || round != progress.round + 1 {
+    progress
+  } else if round == Rounds.last && level < levels {
+    {...progress, level: level + 1, round: 0}
+  } else {
+    {...progress, round}
+  }
+
+let writes = ({level, round, points}) =>
+  [level, round, points]->Array.map(n => n->Int.toString)->Array.join(" ")
+
+let reads = text =>
+  switch text->String.split(" ")->Array.map(n => n->Int.fromString) {
+  | [Some(level), Some(round), Some(points)]
+    if level >= 1 &&
+    level <= levels &&
+    round >= 0 &&
+    round <= (level == levels ? Rounds.last : Rounds.last - 1) &&
+    points >= 0 => {level, round, points}
+  | _ => start
+  }
