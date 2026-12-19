@@ -275,9 +275,9 @@ module Touch = {
       className
       onPointerDown={event =>
         if !closed && keying.takes(onCircle(event)) {
+          keying.presses(timeStamp(event))
           // The finger can leave the place: its end still comes here.
           captures(event)
-          keying.presses(timeStamp(event))
         }}
       onPointerUp={event => keying.releases(timeStamp(event))}
       onPointerCancel={_ => keying.cancels()}

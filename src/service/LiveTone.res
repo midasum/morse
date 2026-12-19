@@ -1,11 +1,12 @@
 // The sound, with Web Audio. An oscillator runs all the time, and its gain
-// makes the marks: a gain that moves in 5 ms gives no click.
+// makes the marks: it rises in 5 ms, with no click, and falls in 40 ms, so the
+// end of a mark is soft.
 
 type context
 type node
 type param
 
-@new external context: {"latencyHint": string} => context = "AudioContext"
+@new external context: {"latencyHint": float} => context = "AudioContext"
 @get external destination: context => node = "destination"
 @get external currentTime: context => float = "currentTime"
 @send external resume: context => promise<unit> = "resume"
@@ -17,13 +18,12 @@ type param
 @get external frequency: node => param = "frequency"
 @get external gain: node => param = "gain"
 @set external setValue: (param, float) => unit = "value"
-@send external setValueAtTime: (param, float, float) => unit = "setValueAtTime"
-@send external ramp: (param, float, float) => unit = "linearRampToValueAtTime"
 @send external setTarget: (param, float, float, float) => unit = "setTargetAtTime"
 @send external cancel: (param, float) => unit = "cancelScheduledValues"
 
 @scope("window") @val
 external listen: (string, unit => unit, {"passive": bool}) => unit = "addEventListener"
+@scope("document") @val external visibility: string = "visibilityState"
 
 /** iOS: the sound plays when the side switch is on silent too. */
 let playback: unit => unit = %raw(`() => {
@@ -34,7 +34,13 @@ let pitch = 600.
 /** The pitches of the other persons. */
 let pitches = [500., 700., 420., 820., 560.]
 let loud = 0.3
-let edge = 0.005
+let attack = 0.005
+let release = 0.04
+
+/** Move the gain from its value at this time. The curve is at 95 % of its way
+ after the attack or the release, so a short silence cuts no tail. */
+let rises = (volume, at) => volume->setTarget(loud, at, attack /. 3.)
+let falls = (volume, at) => volume->setTarget(0., at, release /. 3.)
 
 let voice = (context, ~pitch=pitch) => {
   let oscillator = context->createOscillator
@@ -58,7 +64,9 @@ let make = (~clock: Clock.t): Tone.t => {
     | Some(live) => live
     | None =>
       playback()
-      let context = context({"latencyHint": "interactive"})
+      // Zero asks for the smallest buffer of the device. "interactive" can give
+      // a larger one on Android.
+      let context = context({"latencyHint": 0.})
       let (_, volume) = voice(context)
       key := Some((context, volume))
       (context, volume)
@@ -72,11 +80,21 @@ let make = (~clock: Clock.t): Tone.t => {
   ["pointerup", "touchend", "click"]->Array.forEach(event =>
     listen(event, wakes, {"passive": true})
   )
+  // The system can hold the sound of an app that is not on the screen. It opens
+  // again when the app comes back, not at the next touch of the key.
+  listen(
+    "visibilitychange",
+    () =>
+      if visibility == "visible" && key.contents != None {
+        wakes()
+      },
+    {"passive": true},
+  )
 
-  let moves = level => {
+  let moves = curve => {
     let (context, volume) = live()
     volume->cancel(0.)
-    volume->setTarget(level, context->currentTime, edge /. 3.)
+    volume->curve(context->currentTime)
   }
   let stops = () => {
     playing.contents()
@@ -85,10 +103,10 @@ let make = (~clock: Clock.t): Tone.t => {
 
   {
     on: () => {
+      moves(rises)
       wakes()
-      moves(loud)
     },
-    off: () => moves(0.),
+    off: () => moves(falls),
     sounds: (n, after, length) => {
       let (context, _) = live()
       let n = mod(n, pitches->Array.length)
@@ -101,10 +119,8 @@ let make = (~clock: Clock.t): Tone.t => {
       }
       let at = context->currentTime +. after /. 1000.
       let end = at +. length->Int.toFloat /. 1000.
-      volume->setValueAtTime(0., at)
-      volume->ramp(loud, at +. edge)
-      volume->setValueAtTime(loud, end)
-      volume->ramp(0., end +. edge)
+      volume->rises(at)
+      volume->falls(end)
     },
     stops,
     plays: (marks, ends) => {
@@ -116,14 +132,12 @@ let make = (~clock: Clock.t): Tone.t => {
       let last = marks->Array.reduceWithIndex(begins, (at, ms, i) => {
         let next = at +. ms->Int.toFloat /. 1000.
         if mod(i, 2) == 0 {
-          volume->setValueAtTime(0., at)
-          volume->ramp(loud, at +. edge)
-          volume->setValueAtTime(loud, next)
-          volume->ramp(0., next +. edge)
+          volume->rises(at)
+          volume->falls(next)
         }
         next
       })
-      oscillator->stop(last +. 0.1)
+      oscillator->stop(last +. 0.2)
       // A timer, not the end of the oscillator: a context that the system
       // holds would never say it.
       let wait = clock.after(((last -. begins) *. 1000.)->Math.round->Float.toInt + 60, ends)
@@ -132,7 +146,7 @@ let make = (~clock: Clock.t): Tone.t => {
           () => {
             wait()
             volume->cancel(0.)
-            volume->setTarget(0., context->currentTime, edge /. 3.)
+            volume->setTarget(0., context->currentTime, attack /. 3.)
             oscillator->stop(context->currentTime +. 0.05)
           }
         )
