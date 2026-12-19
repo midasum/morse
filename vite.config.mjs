@@ -11,7 +11,8 @@ export default defineConfig({
   base,
   plugins: [tailwindcss(), fakeRadif({ base, file: fileURLToPath(data) })],
   server: {
-    host: "127.0.0.1",
+    // maia gives HOST in a container: its published port reaches no loopback.
+    host: process.env.HOST ?? "127.0.0.1",
     port: Number(process.env.PORT ?? 5250),
     strictPort: true,
     allowedHosts: [".ts.net"],
