@@ -12,7 +12,7 @@ const scripts = async (mode: 'production' | 'development') => {
   return output.map(({ code }) => code ?? '').join('\n');
 };
 
-const game = ['a game: hear it, touch it', 'Language to learn'];
+const game = ['hear it, touch it', 'Language to learn'];
 /** The line to the gate, the first screen, and the settings of the chat. */
 const chat = ['WebSocket', 'Who are you?', 'A message ends', 'I am another person'];
 
