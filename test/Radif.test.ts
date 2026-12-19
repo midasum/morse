@@ -20,6 +20,7 @@ const opens = (me: string) => {
     push: (row: object) => (call({ call: 'push', writes: [{ row }] }).filter(one => one.n === n)[0] as any).answers[0],
     pushes: (rows: object[]) => (call({ call: 'push', writes: rows.map(row => ({ row })) }).filter(one => one.n === n)[0] as any).answers,
     watch: (ask: object | string, since = '') => call({ call: 'watch', ask, since }),
+    follow: (place: string, since = '') => call({ call: 'follow', place, since }),
     find: (ask: object | string) => call({ call: 'find', ask })[0],
     signal: (place: string, message = 'm1', marks = [0, 100]) => call({ call: 'signal', place, message, marks }),
   };
@@ -186,6 +187,41 @@ describe('What changed', () => {
     mary = opens('mary');
     const [answer] = mary.watch(inPlace(place), stamp);
     expect([answer.whole, answer.rows]).toEqual([false, []]);
+  });
+});
+
+describe('A follow', () => {
+  it('gives the whole place, then says that it is live', () => {
+    const [rows, live] = mary.follow(place);
+    expect([rows.news, rows.whole, rows.removed, rows.rows!.length]).toEqual(['rows', true, [], 3]);
+    expect(live).toEqual({ news: 'live', n: rows.n });
+  });
+
+  it('gives only the changes since a stamp, and is live with no change too', () => {
+    const { stamp } = mary.follow(place)[0];
+    expect(mary.follow(place, stamp as string).slice(0, 2)).toMatchObject([{ whole: false, rows: [], removed: [] }, { news: 'live' }]);
+    paul.push(message('paul', 'm1'));
+    expect(mary.follow(place, stamp as string)[0]).toMatchObject({ whole: false, rows: [{ id: 'm1' }] });
+  });
+
+  it('is lost with no seat, with the same answer if the place exists or not', () => {
+    const [one, other] = [dan.follow(place), dan.follow('group:none')];
+    expect([one, other].map(news => news.map(({ n: _, ...rest }) => rest))).toEqual([[{ news: 'lost' }], [{ news: 'lost' }]]);
+    // It is over: a later seat does not open it.
+    const before = mary.follow('group:h2').length;
+    paul.push(seat('mary', 'group:h2'));
+    expect(before).toBe(1);
+    expect(mary.news.at(-1)!.news).toBe('lost');
+  });
+
+  it('hears the signals and shows the person in the place, until it stops', () => {
+    paul.follow(place);
+    mary.follow(place);
+    expect(paul.news.at(-1)).toEqual({ news: 'present', place, authors: ['mary', 'paul'] });
+    paul.signal(place);
+    expect(mary.news.at(-1)!.news).toBe('signalled');
+    mary.gate.receives({ call: 'unwatch', n: mary.news.findLast(one => one.news === 'live')!.n });
+    expect(paul.news.at(-1)).toEqual({ news: 'present', place, authors: ['paul'] });
   });
 });
 

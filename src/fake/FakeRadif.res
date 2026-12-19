@@ -1,12 +1,13 @@
 // A fake radif: the gate in memory, on the proposal of api.md in radif. It
-// answers find, watch, push and signal.
+// answers find, watch, follow, push and signal.
 //
 // A place says who reads: a seat. A field says who writes: the author.
 
 type entry = {row: Row.t, stamp: int}
 type saved = {source: string, clock: int, entries: array<entry>}
 
-type watch = {n: int, ask: Ask.t, mutable since: string, mutable open_: bool}
+/** A watch on a place with no seat waits for one. A follow does not: it is lost. */
+type watch = {n: int, ask: Ask.t, follows: bool, since: string, mutable open_: bool}
 type connection = {
   me: string,
   sends: Wire.news => unit,
@@ -189,8 +190,21 @@ let answers = (radif, connection, watch) =>
       ->Array.map(entry => entry.row)
     watch.open_ = true
     connection.sends(
-      Rows({n: watch.n, rows, stamp: radif->stampOf(radif.clock), whole: from == None}),
+      Rows({
+        n: watch.n,
+        rows,
+        // morse removes no row.
+        removed: [],
+        stamp: radif->stampOf(radif.clock),
+        whole: from == None,
+      }),
     )
+    if watch.follows {
+      connection.sends(Live({n: watch.n}))
+    }
+  } else if watch.follows {
+    connection.watches->Map.delete(watch.n)->ignore
+    connection.sends(Lost({n: watch.n}))
   }
 
 /** The persons with an open watch on a place. */
@@ -234,7 +248,13 @@ let lands = (radif, row: Row.t) => {
       if watch.open_ {
         if Ask.matches(watch.ask, row) {
           connection.sends(
-            Rows({n: watch.n, rows: [row], stamp: radif->stampOf(stamp), whole: false}),
+            Rows({
+              n: watch.n,
+              rows: [row],
+              removed: [],
+              stamp: radif->stampOf(stamp),
+              whole: false,
+            }),
           )
         }
       } else {
@@ -292,6 +312,10 @@ let connects = (radif, ~me, ~sends): gate => {
     | _ => ()
     }
   }
+  let starts = watch => {
+    connection.watches->Map.set(watch.n, watch)
+    radif->opens(connection, watch)
+  }
   {
     receives: call =>
       switch call {
@@ -306,13 +330,20 @@ let connects = (radif, ~me, ~sends): gate => {
               | _ => ()
               },
           },
-          {n, ask, since: "", open_: false},
+          {n, ask, follows: false, since: "", open_: false},
         )
-        sends(Rows({n, rows: found.contents, stamp: radif->stampOf(radif.clock), whole: true}))
-      | Watch({n, ask, since}) =>
-        let watch = {n, ask, since, open_: false}
-        connection.watches->Map.set(n, watch)
-        radif->opens(connection, watch)
+        sends(
+          Rows({
+            n,
+            rows: found.contents,
+            removed: [],
+            stamp: radif->stampOf(radif.clock),
+            whole: true,
+          }),
+        )
+      | Watch({n, ask, since}) => starts({n, ask, follows: false, since, open_: false})
+      | Follow({n, place, since}) =>
+        starts({n, ask: Place({id: place}), follows: true, since, open_: false})
       | Unwatch({n}) => connection.watches->Map.get(n)->Option.forEach(closes)
       | Push({n, writes}) =>
         sends(Pushed({n, answers: writes->Array.map(({row}) => radif->pushes(me, row))}))
