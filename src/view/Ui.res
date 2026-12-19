@@ -181,6 +181,18 @@ module Icon = {
     </button>
 }
 
+/** The top of a game: the way out, and the place of the person. */
+module Where = {
+  @react.component
+  let make = (~onStop, ~children) =>
+    <div className="flex items-center">
+      <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick=onStop />
+      <h1 className="flex-1 truncate pr-12 text-center font-title text-lg font-semibold">
+        children
+      </h1>
+    </div>
+}
+
 @scope(("window", "history")) @val external back: unit => unit = "back"
 
 /** Go to a screen, and leave this one out of the way back. */

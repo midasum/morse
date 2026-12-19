@@ -1,12 +1,13 @@
 open Tilia
 
-// The letters game: the person hears a letter and touches it in a grid. There
-// is no way to fail. A wrong touch lowers the bar, and never the score.
+// The letters game: the person hears a letter and touches it in a grid. With
+// words, they hear a full word and touch its letters in order. There is no way
+// to fail. A wrong touch lowers the bar, and never the score.
 
 type moment = Ready | Plays | Ended
 
-/** What the screen shows of the letter that plays. It comes step by step, when
- the person does not find the letter. */
+/** What the screen shows of the word that plays: its marks, then its next letter
+ too. It comes step by step, when the person does not find the letter. */
 type help = Nothing | Signs | Letter
 
 type t = {
@@ -14,12 +15,15 @@ type t = {
   moment: moment,
   /** The letter of each place of the grid. */
   places: array<option<string>>,
-  /** The last letter found. It is already out of the grid: for a flash. */
+  /** The game plays full words. */
+  words: bool,
+  /** The last letter found, for a flash. */
   found: option<string>,
   /** The last wrong touch. */
   wrong: option<string>,
-  /** The letter that plays, for its help. */
-  heard: option<string>,
+  /** The word that plays, or a letter alone, and its letters already found. */
+  word: string,
+  done: int,
   help: help,
   /** The sound is on now. */
   sounds: bool,
@@ -53,19 +57,24 @@ let heat = bar => bar < 0.5 ? 0. : Math.min(1., 0.3 +. 0.7 *. (bar -. 0.5) /. 0.
 let unit = 140
 /** The silence before the letter plays again, in ms. */
 let again = 1000
-/** A letter plays this number of times with each help, then the next one comes. */
-let patience = 2
-/** The time after a good touch, and after a wrong one, before the next sound. */
+/** A letter plays this number of times with each help, then the next one comes.
+ A word is longer. */
+let patience = words => words ? 1 : 2
+/** The time after a letter, a word or a wrong touch, before the next sound. */
 let found = 150
+let complete = 600
 let misses = 500
+/** The letters of the first grid that are not in its word. */
+let extra = 2
 
 type state = {
   mutable moment: moment,
   mutable grid: array<string>,
   mutable found: option<string>,
   mutable wrong: option<string>,
-  mutable heard: option<string>,
-  /** How many times this letter played. */
+  mutable word: string,
+  mutable done: int,
+  /** How many times this word played. */
   mutable times: int,
   mutable sounds: bool,
   mutable plays: int,
@@ -79,15 +88,19 @@ let make = (
   ~tone: Tone.t,
   ~random: unit => float,
   ~letters: array<string>,
+  ~words: array<string>,
   ~level: int,
   ~onEnd: int => unit,
 ): t => {
+  let spells = words != []
+  let patience = patience(spells)
   let state = tilia({
     moment: Ready,
-    grid: Grid.start(letters, random),
+    grid: spells ? [] : Grid.start(letters, random),
     found: None,
     wrong: None,
-    heard: None,
+    word: "",
+    done: 0,
     times: 0,
     sounds: false,
     plays: 0,
@@ -98,6 +111,7 @@ let make = (
   // All the letters of this grid, with the ones that went away.
   let whole = ref(state.grid->Array.copy)
   let clean = ref(true)
+  let more = ref(extra)
   let last = ref("")
   let wait = ref(() => ())
   let ticks = ref(() => ())
@@ -107,26 +121,38 @@ let make = (
   let stops = () => {
     wait.contents()
     ticks.contents()
-    // None between two letters: a touch does nothing.
-    state.heard = None
+    state.word = ""
+    state.done = 0
     state.sounds = false
     tone.stops()
   }
-  let help = () =>
-    state.times <= patience ? Nothing : state.times <= 2 * patience ? Signs : Letter
+  // The letter to touch now. None when the word is complete: a touch does
+  // nothing until the next one.
+  let heard = () => Morse.letters(state.word)[state.done]
+  let help = () => state.times <= patience ? Nothing : state.times <= 2 * patience ? Signs : Letter
 
   let rec says = () =>
-    state.heard->Option.forEach(letter => {
+    if heard() != None {
       state.times = state.times + 1
       state.plays = state.plays + 1
       state.sounds = true
-      tone.plays(Morse.timing(letter, unit), () => {
+      tone.plays(Morse.timing(state.word, unit), () => {
         state.sounds = false
         wait := clock.after(again, says)
       })
-    })
+    }
 
-  let next = () => {
+  let nextWord = () => {
+    if clean.contents && last.contents != "" {
+      more := more.contents + 1
+    }
+    let word = Grid.one(words->Array.filter(word => word != last.contents), random)
+    let word = word->Option.getOr(last.contents)
+    state.grid = word->Grid.around(letters, ~extra=more.contents, random)
+    word
+  }
+
+  let nextLetter = () => {
     // With one letter left, the person knows the answer and does not listen.
     if state.grid->Array.length < 2 {
       if clean.contents {
@@ -136,9 +162,17 @@ let make = (
       state.grid = whole.contents->Array.copy
     }
     let others = state.grid->Array.filter(letter => letter != last.contents)
-    let letter = Grid.one(others, random)
-    last := letter->Option.getOr("")
-    state.heard = letter
+    Grid.one(others, random)->Option.getOr("")
+  }
+
+  let next = () => {
+    let word = spells ? nextWord() : nextLetter()
+    if spells {
+      clean := true
+    }
+    last := word
+    state.word = word
+    state.done = 0
     state.times = 0
     says()
   }
@@ -160,7 +194,9 @@ let make = (
     places: derived(_ => Grid.shown(state.grid)),
     found: derived(_ => state.found),
     wrong: derived(_ => state.wrong),
-    heard: derived(_ => state.heard),
+    words: spells,
+    word: derived(_ => state.word),
+    done: derived(_ => state.done),
     help: derived(_ => help()),
     sounds: derived(_ => state.sounds),
     plays: derived(_ => state.plays),
@@ -179,24 +215,41 @@ let make = (
         next()
       },
     touches: letter =>
-      switch state.heard {
+      switch heard() {
       | Some(right) if state.grid->Array.includes(letter) =>
-        wait.contents()
-        tone.stops()
-        state.sounds = false
         state.now = clock.now()
         if letter == right {
-          state.heard = None
           state.score = state.score->Score.succeeds(rules, state.now)
           state.count = state.count + 1
-          state.grid = state.grid->Array.filter(other => other != letter)
+          state.done = state.done + 1
+
+          // In "non", the first "n" stays for the last one.
+          if !(Morse.letters(state.word)->Array.slice(~start=state.done)->Array.includes(letter)) {
+            state.grid = state.grid->Array.filter(other => other != letter)
+          }
           state.found = Some(letter)
           state.wrong = None
-          wait := clock.after(found, next)
+          if heard() == None {
+            wait.contents()
+            tone.stops()
+            state.sounds = false
+            wait := clock.after(spells ? complete : found, next)
+          } else {
+            // The word goes on. The next letter needs less help than this one.
+            state.times = Math.Int.min(state.times, patience)
+            if !state.sounds {
+              wait.contents()
+              wait := clock.after(again, says)
+            }
+          }
         } else {
+          wait.contents()
+          tone.stops()
+          state.sounds = false
           clean := false
           state.score = state.score->Score.fails(rules, state.now)
           state.wrong = Some(letter)
+
           // A wrong touch brings the next help.
           state.times = switch help() {
           | Nothing => patience

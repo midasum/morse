@@ -17,12 +17,17 @@ let letters = words =>
 
 let one = (letters, random) => Rounds.shuffle(letters, random)[0]
 
+/** The letters that have a free place in the grid. */
+let free = (grid, letters) => {
+  let used = grid->Array.map(place)
+  letters->Array.filter(letter => !(used->Array.includes(place(letter))))
+}
+
 /** The grid with one more letter, in a free place. When no place is free, a new
  letter takes the place of another one. */
 let adds = (grid, letters, random) => {
-  let used = grid->Array.map(place)
   let others = letters->Array.filter(letter => !(grid->Array.includes(letter)))
-  let free = others->Array.filter(letter => !(used->Array.includes(place(letter))))
+  let free = free(grid, letters)
   switch one(free == [] ? others : free, random) {
   | None => grid
   | Some(letter) =>
@@ -36,6 +41,24 @@ let first = 3
 let start = (letters, random) =>
   Array.fromInitializer(~length=first, i => i)->Array.reduce([], (grid, _) =>
     grid->adds(letters, random)
+  )
+
+/** A word that the grid can show: two of its letters never share a place. */
+let fits = word => {
+  let letters = letters([word])
+  word->String.length > 1 &&
+    letters->Array.map(place)->Set.fromArray->Set.size == letters->Array.length
+}
+
+/** The letters of a word, with `extra` letters that are not in it. */
+let around = (word, letters, ~extra, random) =>
+  Array.fromInitializer(~length=extra, i => i)->Array.reduce(
+    Morse.letters(word)->Set.fromArray->Set.values->Iterator.toArray,
+    (grid, _) =>
+      switch one(free(grid, letters), random) {
+      | Some(letter) => Array.concat(grid, [letter])
+      | None => grid
+      },
   )
 
 /** The letter of each place, for the screen. */

@@ -66,7 +66,68 @@ module Levels = {
   })
 }
 
-/** The rounds of a level: the person chooses one. */
+/** One round, as a step of the path. The line has the color of the sign up to
+ the next round to pass, and the circle of this one is the large one. */
+module Step = {
+  @react.component
+  let make = (~round: Learning.round, ~follows, ~onClick) => {
+    let line = on => "absolute left-1/2 w-1 -translate-x-1/2 " ++ (on ? "bg-sign" : "bg-faint")
+    <button
+      disabled={!round.open_}
+      onClick={_ => onClick()}
+      className={"flex max-h-24 min-h-16 flex-1 shrink-0 items-stretch gap-4 text-left " ++ (
+        round.open_ ? "" : "text-soft"
+      )}
+    >
+      <span className="relative flex w-16 shrink-0 items-center justify-center">
+        {round.number > 1
+          ? <span className={"top-0 bottom-1/2 " ++ line(round.open_)} />
+          : React.null}
+        {follows->Option.mapOr(React.null, on =>
+          <span className={"top-1/2 bottom-0 " ++ line(on)} />
+        )}
+        {round.now
+          ? <span
+              className="glow relative flex size-16 items-center justify-center rounded-full bg-act"
+            >
+              <Triangle className="size-8" />
+            </span>
+          : <span
+              className={"relative flex size-10 items-center justify-center rounded-full border-3 font-title text-lg font-semibold " ++ (
+                round.open_
+                  ? "border-sign bg-sign text-on-chosen"
+                  : "border-faint bg-(--gap) text-soft"
+              )}
+            >
+              {React.int(round.number)}
+            </span>}
+      </span>
+      <span className="min-w-0 flex-1 self-center">
+        <span className={"block truncate " ++ (round.now ? "text-2xl font-semibold" : "text-xl")}>
+          {React.string(round.name)}
+        </span>
+        <span className={"block truncate " ++ (round.open_ ? "text-muted" : "")}>
+          {React.string(round.does)}
+        </span>
+      </span>
+      {switch round.best {
+      | Some({correct, time}) =>
+        <span className="shrink-0 self-center text-right">
+          <span className="block font-title text-xl font-semibold">
+            {React.string(`${correct->Int.toString}/${Rounds.length->Int.toString}`)}
+          </span>
+          {time->Option.mapOr(React.null, time =>
+            <span className="block text-muted"> {React.string(Times.text(time))} </span>
+          )}
+        </span>
+      | None => React.null
+      }}
+    </button>
+  }
+}
+
+/** The inside of a level. It does not look like the list of levels: a header in
+ full color with the number, and the rounds as a path, not as cards. */
 module Level = {
   @react.component
   let make = TiliaReact.leaf((~number) =>
@@ -74,82 +135,81 @@ module Level = {
     | None => <Levels />
     | Some(level) =>
       <>
-        <header className="flex h-20 shrink-0 items-center gap-2 pr-5 pl-3">
-          <Back onClick={() => go("learn")} />
-          <h1 className="flex-1 font-title text-2xl font-semibold">
-            {React.string(`Level ${number}`)}
-          </h1>
-          <p className="text-lg text-muted"> {React.string(level.name)} </p>
+        <header className="shrink-0 bg-chosen px-3 pt-1 pb-4 text-on-chosen short:pb-2">
+          <button onClick={_ => go("learn")} className="flex h-12 items-center gap-1 pr-4 text-lg">
+            <span className="flex size-12 items-center justify-center">
+              <svg
+                viewBox="0 0 24 24"
+                className="size-7"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+            </span>
+            {React.string("Levels")}
+          </button>
+          <div className="flex items-center gap-5 px-3">
+            <span
+              ariaHidden=true
+              className="font-title text-8xl leading-none font-semibold short:text-7xl"
+            >
+              {React.int(level.number)}
+            </span>
+            <div className="min-w-0">
+              <h1 className="font-title text-2xl font-semibold">
+                {React.string(`Level ${number}`)}
+              </h1>
+              <p className="truncate text-lg"> {React.string(level.name)} </p>
+            </div>
+          </div>
         </header>
-        <main
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-8 before:mt-auto"
-        >
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3 pb-8">
+          {level.rounds
+          ->Array.mapWithIndex((round, i) =>
+            <Step
+              key={round.number->Int.toString}
+              round
+              follows={level.rounds[i + 1]->Option.map(next => next.open_)}
+              onClick={() => {
+                learning.opens(level.number, round.number)
+                go("learn/play")
+              }}
+            />
+          )
+          ->React.array}
           <button
             onClick={_ => {
               learning.finds(level.number)
               go("learn/letters")
             }}
-            className="flex max-h-32 min-h-20 flex-1 shrink-0 items-center gap-4 rounded-box border-2 border-sign px-5 text-left"
+            className="mt-auto flex h-20 shrink-0 items-center gap-4 rounded-box border-2 border-sign bg-card px-5 text-left"
           >
-            <span ariaHidden=true className="grid w-6 grid-cols-2 gap-1">
+            <span ariaHidden=true className="grid w-8 grid-cols-2 gap-1">
               {Array.fromInitializer(~length=4, k =>
-                <span key={k->Int.toString} className="aspect-square rounded-xs bg-sign" />
+                <span
+                  key={k->Int.toString}
+                  className={"aspect-square rounded-xs " ++ (k == 1 ? "bg-live" : "bg-sign")}
+                />
               )->React.array}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xl"> {React.string("Letters")} </span>
+              <span className="block truncate text-xl font-semibold">
+                {React.string("Letters game")}
+              </span>
               <span className="block truncate text-muted">
-                {React.string("a game: hear it, touch it")}
+                {React.string("hear it, touch it")}
               </span>
             </span>
             {level.letters->Option.mapOr(React.null, score =>
-              <span className="shrink-0 font-title text-xl font-semibold"> {React.int(score)} </span>
+              <span className="shrink-0 font-title text-xl font-semibold">
+                {React.int(score)}
+              </span>
             )}
           </button>
-          {level.rounds
-          ->Array.map(round =>
-            <button
-              key={round.number->Int.toString}
-              disabled={!round.open_}
-              onClick={_ => {
-                learning.opens(level.number, round.number)
-                go("learn/play")
-              }}
-              className={"flex max-h-32 min-h-20 flex-1 shrink-0 items-center gap-4 rounded-box px-5 text-left " ++
-              (round.now ? "border-3 border-live bg-card" : "border-2 border-faint") ++ (
-                round.open_ ? "" : " text-soft"
-              )}
-            >
-              <span className="w-6 text-center font-title text-3xl font-semibold">
-                {React.int(round.number)}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xl"> {React.string(round.name)} </span>
-                <span className={"block truncate " ++ (round.open_ ? "text-muted" : "")}>
-                  {React.string(round.does)}
-                </span>
-              </span>
-              {switch round.best {
-              | Some({correct, time}) =>
-                <span className="shrink-0 text-right">
-                  <span className="block font-title text-xl font-semibold">
-                    {React.string(`${correct->Int.toString}/${Rounds.length->Int.toString}`)}
-                  </span>
-                  {time->Option.mapOr(
-                    React.null,
-                    time =>
-                      <span className="block text-muted"> {React.string(Times.text(time))} </span>,
-                  )}
-                </span>
-              | None if round.now =>
-                <span className="shrink-0 font-title text-lg font-semibold text-live">
-                  {React.string("next")}
-                </span>
-              | None => React.null
-              }}
-            </button>
-          )
-          ->React.array}
         </main>
       </>
     }
@@ -159,16 +219,19 @@ module Level = {
 /** Stop the round: back to the rounds of its level. */
 let leaves = (play: Play.t) => go(`learn/${play.level->Int.toString}`)
 
-/** The way out, the answers, and what to do. */
+let where = (play: Play.t) =>
+  `Level ${play.level->Int.toString} · Round ${play.round->Int.toString}`
+
+/** The way out, the place in the game, the answers, and what to do. */
 module Head = {
   @react.component
   let make = (~play: Play.t, ~label) =>
     <header className="shrink-0 px-3 pt-3">
+      <Where onStop={() => leaves(play)}> {React.string(where(play))} </Where>
       <div
         ariaLabel={`Question ${(play.at + 1)->Int.toString} of ${Rounds.length->Int.toString}`}
-        className="flex items-center gap-2 pr-4"
+        className="flex px-3 pt-1"
       >
-        <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick={() => leaves(play)} />
         <Results results=play.results length=Rounds.length />
       </div>
       <p className="mt-3 text-center text-xl text-muted"> {React.string(label)} </p>
@@ -190,14 +253,9 @@ module Meeting = {
   let make = TiliaReact.leaf((~play: Play.t) => {
     let phrases = play.words->Array.some(word => word->String.length > 5)
     <>
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-3">
-        <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick={() => leaves(play)} />
-        <h1 className="font-title text-xl font-semibold">
-          {React.string(`Level ${play.level->Int.toString}`)}
-        </h1>
-        <p className="flex-1 pr-3 text-right text-muted">
-          {React.string("Touch a word to hear it")}
-        </p>
+      <header className="shrink-0 px-3 pt-3">
+        <Where onStop={() => leaves(play)}> {React.string(where(play))} </Where>
+        <p className="text-center text-muted"> {React.string("Touch a word to hear it")} </p>
       </header>
       <main
         className={"grid min-h-0 flex-1 auto-rows-[minmax(5rem,1fr)] gap-3 overflow-y-auto px-4 py-4 " ++ (

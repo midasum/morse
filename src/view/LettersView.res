@@ -51,67 +51,16 @@ module Heat = {
   )
 }
 
-/** The marks of a letter fill one by one, with the sound. */
-module Fills = {
-  @react.component
-  let make = (~letter) => {
-    let timing = Morse.timing(letter, Letters.unit)
-    let begins = i => timing->Array.slice(~start=0, ~end=i)->Array.reduce(30, (sum, ms) => sum + ms)
-    <span className="flex items-center gap-4">
-      {Morse.marks(Morse.sign(letter))
-      ->Array.mapWithIndex((mark, i) =>
-        <span
-          key={i->Int.toString}
-          className={"h-4 overflow-hidden rounded-full bg-faint " ++ (
-            mark == Morse.Dash ? "w-12" : "w-4"
-          )}
-        >
-          <span
-            className="fills block size-full rounded-full bg-live"
-            style={{
-              animationDelay: `${begins(i * 2)->Int.toString}ms`,
-              animationDuration: `${timing[i * 2]->Option.getOr(0)->Int.toString}ms`,
-            }}
-          />
-        </span>
-      )
-      ->React.array}
-    </span>
-  }
-}
-
-/** What happens above the grid while a letter plays: a circle, then its marks,
- then the letter too. The circle tells nothing of the marks. */
-module Stage = {
-  @react.component
-  let make = TiliaReact.leaf((~game: Letters.t) =>
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
-      {switch (game.heard, game.help) {
-      | (Some(letter), Signs | Letter) =>
-        <>
-          <span className="flex h-18 items-center font-title text-7xl leading-none font-semibold uppercase">
-            {game.help == Letter
-              ? <span key=letter className="tells glow-text text-live"> {React.string(letter)} </span>
-              : React.null}
-          </span>
-          <Fills key={game.plays->Int.toString} letter />
-        </>
-      | _ => <span className={"size-14 rounded-full bg-sign " ++ (game.sounds ? "plays" : "")} />
-      }}
-    </div>
-  )
-}
-
-/** A letter goes: it grows and fades, and its marks fly away. */
+/** A letter goes, or a full word: it grows and fades, and its marks fly away. */
 module Burst = {
   @react.component
-  let make = (~letter) => {
-    let marks = Morse.marks(Morse.sign(letter))
+  let make = (~text) => {
+    let marks = Morse.letters(text)->Array.flatMap(letter => Morse.marks(Morse.sign(letter)))
     <span ariaHidden=true className="burst pointer-events-none absolute inset-0 z-10">
       <span
         className="grows absolute inset-0 flex items-center justify-center font-title text-4xl leading-none font-semibold text-good uppercase"
       >
-        {React.string(letter)}
+        {React.string(text)}
       </span>
       {Array.fromInitializer(~length=8, k =>
         <span
@@ -128,6 +77,102 @@ module Burst = {
       )->React.array}
     </span>
   }
+}
+
+/** The marks of a word fill one by one, with the sound. */
+module Fills = {
+  @react.component
+  let make = (~word) => {
+    let timing = Morse.timing(word, Letters.unit)
+    let begins = i => timing->Array.slice(~start=0, ~end=i)->Array.reduce(30, (sum, ms) => sum + ms)
+    let letters = Morse.letters(word)->Array.map(letter => Morse.marks(Morse.sign(letter)))
+    let before = j =>
+      letters
+      ->Array.slice(~start=0, ~end=j)
+      ->Array.reduce(0, (sum, marks) => sum + marks->Array.length)
+    let unit = switch letters->Array.length {
+    | 1 => 16
+    | 2 | 3 | 4 => 8
+    | _ => 6
+    }
+    <span
+      className="flex flex-wrap items-center justify-center"
+      style={{columnGap: px(unit * 3), rowGap: px(unit * 2)}}
+    >
+      {letters
+      ->Array.mapWithIndex((marks, j) =>
+        <span key={j->Int.toString} className="flex items-center" style={{gap: px(unit)}}>
+          {marks
+          ->Array.mapWithIndex((mark, i) => {
+            let at = 2 * (before(j) + i)
+            <span
+              key={i->Int.toString}
+              className="overflow-hidden rounded-full bg-faint"
+              style={{height: px(unit), width: px(mark == Morse.Dash ? unit * 3 : unit)}}
+            >
+              <span
+                className="fills block size-full rounded-full bg-live"
+                style={{
+                  animationDelay: `${begins(at)->Int.toString}ms`,
+                  animationDuration: `${timing[at]->Option.getOr(0)->Int.toString}ms`,
+                }}
+              />
+            </span>
+          })
+          ->React.array}
+        </span>
+      )
+      ->React.array}
+    </span>
+  }
+}
+
+/** The letters found, and the next one when the person needs it. */
+module Spelling = {
+  @react.component
+  let make = TiliaReact.leaf((~game: Letters.t) => {
+    let long = game.word->String.length > 4
+    <span
+      className={"flex h-18 items-center font-title leading-none font-semibold uppercase " ++ (
+        long ? "gap-2 text-4xl" : "gap-4 text-7xl"
+      )}
+    >
+      {Morse.letters(game.word)
+      ->Array.mapWithIndex((letter, i) =>
+        i < game.done
+          ? <span key={`${i->Int.toString} found`} className="tells text-good">
+              {React.string(letter)}
+            </span>
+          : i == game.done && game.help == Letter
+          ? <span key={`${i->Int.toString} help`} className="tells glow-text text-live">
+            {React.string(letter)}
+          </span>
+          : game.words
+          ? <span key={i->Int.toString} className="size-3 rounded-full bg-faint" />
+          : React.null
+      )
+      ->React.array}
+    </span>
+  })
+}
+
+/** What happens above the grid while a word plays: a circle, then its marks, and
+ the next letter last. The circle tells nothing of the marks. */
+module Stage = {
+  @react.component
+  let make = TiliaReact.leaf((~game: Letters.t) => {
+    let over = game.done >= game.word->String.length
+    let marks = !over && game.help != Nothing
+    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
+      {game.words || marks ? <Spelling game /> : React.null}
+      {marks
+        ? <Fills key={game.plays->Int.toString} word=game.word />
+        : <span className={"size-14 rounded-full bg-sign " ++ (game.sounds ? "plays" : "")} />}
+      {game.words && over && game.word != ""
+        ? <Burst key={game.count->Int.toString} text=game.word />
+        : React.null}
+    </div>
+  })
 }
 
 /** One place of the grid. A letter never moves. It goes when the finger comes
@@ -167,7 +212,7 @@ module Place = {
       }}
       {switch game.found {
       | Some(found) if Grid.place(found) == at =>
-        <Burst key={game.count->Int.toString} letter=found />
+        <Burst key={game.count->Int.toString} text=found />
       | _ => React.null
       }}
     </div>
@@ -176,26 +221,28 @@ module Place = {
 
 module End = {
   @react.component
-  let make = TiliaReact.leaf((~game: Letters.t, ~leaves) => <>
-    <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6">
-      <p className="glow-text font-title text-8xl font-semibold text-live">
-        {React.int(game.score)}
-      </p>
-      <p className="text-2xl">
-        {React.string(
-          `${game.count->Int.toString} letters · + ${Learning.worth(
-              game.score,
-            )->Int.toString} points`,
-        )}
-      </p>
-    </main>
-    <div className="flex shrink-0 flex-col gap-3 px-4 pb-8">
-      <Wide onClick={() => learning.finds(game.level)}> {React.string("Again")} </Wide>
-      <button onClick={_ => leaves()} className="h-14 text-lg text-muted">
-        {React.string("Stop here")}
-      </button>
-    </div>
-  </>)
+  let make = TiliaReact.leaf((~game: Letters.t, ~leaves) =>
+    <>
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6">
+        <p className="glow-text font-title text-8xl font-semibold text-live">
+          {React.int(game.score)}
+        </p>
+        <p className="text-2xl">
+          {React.string(
+            `${game.count->Int.toString} letters · + ${Learning.worth(
+                game.score,
+              )->Int.toString} points`,
+          )}
+        </p>
+      </main>
+      <div className="flex shrink-0 flex-col gap-3 px-4 pb-8">
+        <Wide onClick={() => learning.finds(game.level)}> {React.string("Again")} </Wide>
+        <button onClick={_ => leaves()} className="h-14 text-lg text-muted">
+          {React.string("Stop here")}
+        </button>
+      </div>
+    </>
+  )
 }
 
 @react.component
@@ -218,13 +265,21 @@ let make = TiliaReact.leaf(() => {
     | moment =>
       <>
         <header className="shrink-0 px-3 pt-3">
-          <div className="flex items-center gap-2 pr-4">
-            <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick=leaves />
+          <Where onStop=leaves>
+            {React.string(`Level ${game.level->Int.toString} · Letters`)}
+          </Where>
+          <div className="flex items-center gap-2 px-3 pt-1">
             <Bar game />
             <Points game />
           </div>
           <p className="mt-3 text-center text-xl text-muted">
-            {React.string(moment == Ready ? "Touch each letter that you hear" : "Listen")}
+            {React.string(
+              moment != Ready
+                ? "Listen"
+                : game.words
+                ? "Touch the letters of each word, in order"
+                : "Touch each letter that you hear",
+            )}
           </p>
         </header>
         {moment == Ready
@@ -235,7 +290,9 @@ let make = TiliaReact.leaf(() => {
               <Stage game />
               <div className="grid grid-cols-3 gap-3">
                 {game.places
-                ->Array.mapWithIndex((letter, i) => <Place key={i->Int.toString} game letter at=i />)
+                ->Array.mapWithIndex((letter, i) =>
+                  <Place key={i->Int.toString} game letter at=i />
+                )
                 ->React.array}
               </div>
             </Heat>}

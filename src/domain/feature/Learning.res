@@ -165,13 +165,24 @@ let make = (~clock: Clock.t, ~tone: Tone.t, ~random: unit => float, ~shelf: Shel
     )
   }
 
-  // The letters of this level, and of the ones before it.
+  // The letters of this level, and of the ones before it. From level 2, the
+  // game plays the words of the level, and the ones of its phrases.
   let finds = level => {
     stops()
     let letters =
       Words.levels(state.language)->Array.slice(~start=0, ~end=level)->Array.flat->Grid.letters
+    let words =
+      level == 1
+        ? []
+        : Words.levels(state.language)[level - 1]
+          ->Option.getOr([])
+          ->Array.flatMap(Morse.words)
+          ->Array.filter(Grid.fits)
+          ->Set.fromArray
+          ->Set.values
+          ->Iterator.toArray
     state.letters = Some(
-      Letters.make(~clock, ~tone, ~random, ~letters, ~level, ~onEnd=score => {
+      Letters.make(~clock, ~tone, ~random, ~letters, ~words, ~level, ~onEnd=score => {
         state.games =
           state.games->Array.mapWithIndex((best, i) =>
             i == level - 1 ? Some(Math.Int.max(score, best->Option.getOr(0))) : best

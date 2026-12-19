@@ -42,8 +42,8 @@ const waits = (ms: number) => {
 };
 
 const all = [...'abcdefghijklmnopqrstuvwxyz'];
-const game = (letters = all) => {
-  const made = Letters.make(clock, tone, random, letters, 1, (score: number) => void ended.push(score));
+const game = (letters = all, words: string[] = []) => {
+  const made = Letters.make(clock, tone, random, letters, words, 1, (score: number) => void ended.push(score));
   made.begins();
   return made;
 };
@@ -168,6 +168,69 @@ describe('A grid', () => {
     finds(play);
     waits(200);
     expect([play.help, play.plays]).toEqual(['Nothing', 8]);
+  });
+});
+
+describe('A word', () => {
+  const lasts = (word: string) => keyed(word, 140).reduce((sum, ms) => sum + ms, 0);
+  const touches = (play: Game, letters: string) => [...letters].forEach(letter => play.touches(letter));
+
+  it('plays in full, in a grid with other letters', () => {
+    const play = game(all, ['oui']);
+    expect(playing!.marks).toEqual(keyed('oui', 140));
+    expect(shown(play)).toHaveLength(5);
+    expect(shown(play)).toEqual(expect.arrayContaining(['o', 'u', 'i']));
+  });
+
+  it('goes letter by letter, in order, and the sound goes on', () => {
+    const play = game(all, ['oui']);
+    play.touches('o');
+    expect([play.done, play.count, play.sounds, shown(play).includes('o')]).toEqual([1, 1, true, false]);
+    play.touches('i');
+    expect([play.done, play.wrong, play.sounds]).toEqual([1, 'i', false]);
+    waits(500);
+    expect(playing!.marks).toEqual(keyed('oui', 140));
+    touches(play, 'ui');
+    expect([play.done, play.count, play.sounds]).toEqual([3, 3, false]);
+  });
+
+  it('plays again in full when a letter is missing, with more help each time', () => {
+    const play = game(all, ['oui']);
+    play.touches('o');
+    waits(lasts('oui') + 1000);
+    expect([playing!.marks, play.help]).toEqual([keyed('oui', 140), 'Signs']);
+    waits(lasts('oui') + 1000);
+    expect(play.help).toBe('Letter');
+    play.touches('u');
+    expect(play.help).toBe('Nothing');
+  });
+
+  it('keeps a letter that comes again in the word', () => {
+    const play = game(all, ['non']);
+    play.touches('n');
+    expect(shown(play)).toContain('n');
+    touches(play, 'on');
+    expect([play.done, shown(play).includes('n')]).toEqual([3, false]);
+  });
+
+  it('brings another word, with one more letter after no wrong touch', () => {
+    const play = game(all, ['oui', 'mer']);
+    const first = play.word;
+    touches(play, first);
+    play.touches(shown(play)[0]);
+    expect([play.count, play.wrong]).toEqual([3, undefined]);
+    waits(600);
+    expect(play.word).not.toBe(first);
+    expect(shown(play)).toHaveLength(6);
+    play.touches(play.word[2]);
+    waits(500);
+    touches(play, play.word);
+    waits(600);
+    expect([play.word, shown(play).length]).toEqual([first, 6]);
+  });
+
+  it('has no two letters in one place', () => {
+    expect(['oui', 'non', 'main', 'rot', 't'].map(word => Grid.fits(word))).toEqual([true, true, false, false, false]);
   });
 });
 

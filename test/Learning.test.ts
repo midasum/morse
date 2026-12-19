@@ -657,6 +657,23 @@ describe('The rounds of a level', () => {
 });
 
 describe('The letters game', () => {
+  it('plays letters in level 1, and full words from level 2', () => {
+    kept.set('progress Fr', '5 0 0');
+    const learning = learns();
+    learning.finds(1);
+    expect(learning.letters!.words).toBe(false);
+    for (const language of ['Fr', 'En', 'De'])
+      for (const level of [2, 3, 4, 5]) {
+        kept.set(`progress ${language}`, '5 0 0');
+        learning.speaks(language);
+        learning.finds(level);
+        const game = learning.letters!;
+        game.begins();
+        expect(game.words).toBe(true);
+        expect(learning.levels[level - 1].words.join(' ').split(' ')).toContain(game.word);
+      }
+  });
+
   it('is open in each open level, keeps its best score, and gives points', () => {
     const learning = learns();
     learning.finds(2);
