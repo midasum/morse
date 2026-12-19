@@ -87,13 +87,13 @@ describe('The grid', () => {
 
 describe('A touch', () => {
   // Game, fixture 3
-  it('on the wrong letter keeps the grid, and brings the next help', () => {
+  it('on the wrong letter keeps the grid, and plays it again with no help yet', () => {
     const play = game();
     const before = shown(play);
     const right = heard(play);
     const wrong = before.find(letter => letter !== right)!;
     expect(play.help).toBe('Nothing');
-    for (const help of ['Signs', 'Letter', 'Letter']) {
+    for (const help of ['Nothing', 'Signs', 'Letter', 'Letter']) {
       play.touches(wrong);
       expect([shown(play), play.count, play.wrong]).toEqual([before, 0, wrong]);
       waits(500);
@@ -197,12 +197,26 @@ describe('A word', () => {
   it('plays again in full when a letter is missing, with more help each time', () => {
     const play = game(all, ['oui']);
     play.touches('o');
-    waits(lasts('oui') + 1000);
-    expect([playing!.marks, play.help]).toEqual([keyed('oui', 140), 'Signs']);
-    waits(lasts('oui') + 1000);
-    expect(play.help).toBe('Letter');
+    waits(lasts('oui') + 1900);
+    expect(playing).toBe(undefined);
+    waits(100);
+    expect([playing!.marks, play.help]).toEqual([keyed('oui', 140), 'Nothing']);
+    const helps = [1, 2, 3].map(() => (waits(lasts('oui') + 2000), play.help));
+    expect(helps).toEqual(['Nothing', 'Signs', 'Letter']);
     play.touches('u');
     expect(play.help).toBe('Nothing');
+  });
+
+  it('plays three times before its marks, with wrong touches too', () => {
+    const play = game(all, ['oui']);
+    const helps = Array.from({ length: 4 }, () => {
+      const { help } = play;
+      play.touches('i');
+      waits(500);
+      return help;
+    });
+    expect(helps).toEqual(['Nothing', 'Nothing', 'Nothing', 'Signs']);
+    expect(play.help).toBe('Letter');
   });
 
   it('keeps a letter that comes again in the word', () => {
@@ -219,13 +233,13 @@ describe('A word', () => {
     touches(play, first);
     play.touches(shown(play)[0]);
     expect([play.count, play.wrong]).toEqual([3, undefined]);
-    waits(600);
+    waits(1200);
     expect(play.word).not.toBe(first);
     expect(shown(play)).toHaveLength(6);
     play.touches(play.word[2]);
     waits(500);
     touches(play, play.word);
-    waits(600);
+    waits(1200);
     expect([play.word, shown(play).length]).toEqual([first, 6]);
   });
 

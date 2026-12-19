@@ -55,14 +55,16 @@ let heat = bar => bar < 0.5 ? 0. : Math.min(1., 0.3 +. 0.7 *. (bar -. 0.5) /. 0.
 
 /** The length of a dot, in ms. */
 let unit = 140
-/** The silence before the letter plays again, in ms. */
-let again = 1000
-/** A letter plays this number of times with each help, then the next one comes.
- A word is longer. */
-let patience = words => words ? 1 : 2
+/** The silence before the same letter or word plays again, in ms. A word needs
+ more time to think. */
+let again = words => words ? 2000 : 1000
+/** How many times it plays with no help, then with its marks, before the letter
+ shows. */
+let alone = words => words ? 3 : 2
+let signs = words => words ? 1 : 2
 /** The time after a letter, a word or a wrong touch, before the next sound. */
 let found = 150
-let complete = 600
+let complete = 1200
 let misses = 500
 /** The letters of the first grid that are not in its word. */
 let extra = 2
@@ -93,7 +95,9 @@ let make = (
   ~onEnd: int => unit,
 ): t => {
   let spells = words != []
-  let patience = patience(spells)
+  let again = again(spells)
+  let alone = alone(spells)
+  let signs = alone + signs(spells)
   let state = tilia({
     moment: Ready,
     grid: spells ? [] : Grid.start(letters, random),
@@ -129,7 +133,7 @@ let make = (
   // The letter to touch now. None when the word is complete: a touch does
   // nothing until the next one.
   let heard = () => Morse.letters(state.word)[state.done]
-  let help = () => state.times <= patience ? Nothing : state.times <= 2 * patience ? Signs : Letter
+  let help = () => state.times <= alone ? Nothing : state.times <= signs ? Signs : Letter
 
   let rec says = () =>
     if heard() != None {
@@ -238,7 +242,7 @@ let make = (
             wait := clock.after(spells ? complete : found, next)
           } else {
             // The word goes on. The next letter needs less help than this one.
-            state.times = Math.Int.min(state.times, patience)
+            state.times = Math.Int.min(state.times, alone)
             if !state.sounds {
               wait.contents()
               wait := clock.after(again, says)
@@ -252,10 +256,10 @@ let make = (
           state.score = state.score->Score.fails(rules, state.now)
           state.wrong = Some(letter)
 
-          // A wrong touch brings the next help.
-          state.times = switch help() {
-          | Nothing => patience
-          | Signs | Letter => 2 * patience
+          // With the marks, a wrong touch brings the letter. Before them, the
+          // person hears it again: the marks never come early.
+          if help() != Nothing {
+            state.times = signs
           }
           wait := clock.after(misses, says)
         }
