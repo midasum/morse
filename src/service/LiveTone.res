@@ -1,12 +1,17 @@
 // The sound, with Web Audio. An oscillator runs all the time, and its gain
-// makes the marks: it rises in 5 ms, with no click, and falls in 40 ms, so the
+// makes the marks: it rises in 8 ms, with no click, and falls in 40 ms, so the
 // end of a mark is soft.
+//
+// A level never jumps. Nothing cancels what is already in the time of a gain:
+// after a cancel, each browser has its own idea of the level. A curve starts
+// from the level of its moment, and a message that stops has a second gain,
+// its fader, for this only.
 
 type context
 type node
 type param
 
-@new external context: {"latencyHint": float} => context = "AudioContext"
+@new external context: {"latencyHint": string} => context = "AudioContext"
 @get external destination: context => node = "destination"
 @get external currentTime: context => float = "currentTime"
 @send external resume: context => promise<unit> = "resume"
@@ -19,7 +24,10 @@ type param
 @get external gain: node => param = "gain"
 @set external setValue: (param, float) => unit = "value"
 @send external setTarget: (param, float, float, float) => unit = "setTargetAtTime"
-@send external cancel: (param, float) => unit = "cancelScheduledValues"
+@send external setValueAtTime: (param, float, float) => unit = "setValueAtTime"
+@send external ramp: (param, float, float) => unit = "linearRampToValueAtTime"
+@send external disconnect: node => unit = "disconnect"
+@set external onEnded: (node, unit => unit) => unit = "onended"
 
 @scope("window") @val
 external listen: (string, unit => unit, {"passive": bool}) => unit = "addEventListener"
@@ -34,8 +42,14 @@ let pitch = 600.
 /** The pitches of the other persons. */
 let pitches = [500., 700., 420., 820., 560.]
 let loud = 0.3
-let attack = 0.005
+let attack = 0.008
 let release = 0.04
+/** The fade of a message that something stops. */
+let fade = 0.012
+/** The sound thread can be a little ahead of the time that it tells. A curve in
+ its past would start with a jump. */
+let ahead = 0.003
+let soon = context => context->currentTime +. ahead
 
 /** Move the gain from its value at this time. The curve is at 95 % of its way
  after the attack or the release, so a short silence cuts no tail. */
@@ -48,9 +62,8 @@ let voice = (context, ~pitch=pitch) => {
   oscillator->frequency->setValue(pitch)
   volume->gain->setValue(0.)
   oscillator->connect(volume)
-  volume->connect(context->destination)
   oscillator->start
-  (oscillator, volume->gain)
+  (oscillator, volume)
 }
 
 let make = (~clock: Clock.t): Tone.t => {
@@ -64,12 +77,13 @@ let make = (~clock: Clock.t): Tone.t => {
     | Some(live) => live
     | None =>
       playback()
-      // Zero asks for the smallest buffer of the device. "interactive" can give
-      // a larger one on Android.
-      let context = context({"latencyHint": 0.})
+      // Not 0, the smallest buffer: a busy phone does not fill it in time, and
+      // the sound crackles.
+      let context = context({"latencyHint": "interactive"})
       let (_, volume) = voice(context)
-      key := Some((context, volume))
-      (context, volume)
+      volume->connect(context->destination)
+      key := Some((context, volume->gain))
+      (context, volume->gain)
     }
   let wakes = () => {
     let (context, _) = live()
@@ -93,8 +107,7 @@ let make = (~clock: Clock.t): Tone.t => {
 
   let moves = curve => {
     let (context, volume) = live()
-    volume->cancel(0.)
-    volume->curve(context->currentTime)
+    volume->curve(soon(context))
   }
   let stops = () => {
     playing.contents()
@@ -114,10 +127,11 @@ let make = (~clock: Clock.t): Tone.t => {
       | Some(volume) => volume
       | None =>
         let (_, volume) = voice(context, ~pitch=pitches->Array.getUnsafe(n))
-        voices->Map.set(n, volume)
-        volume
+        volume->connect(context->destination)
+        voices->Map.set(n, volume->gain)
+        volume->gain
       }
-      let at = context->currentTime +. after /. 1000.
+      let at = soon(context) +. Math.max(0., after) /. 1000.
       let end = at +. length->Int.toFloat /. 1000.
       volume->rises(at)
       volume->falls(end)
@@ -128,6 +142,12 @@ let make = (~clock: Clock.t): Tone.t => {
       wakes()
       let (context, _) = live()
       let (oscillator, volume) = voice(context)
+      let fader = context->createGain
+      volume->connect(fader)
+      fader->connect(context->destination)
+      oscillator->onEnded(() => fader->disconnect)
+      let volume = volume->gain
+      // After the fade of the message before this one.
       let begins = context->currentTime +. 0.03
       let last = marks->Array.reduceWithIndex(begins, (at, ms, i) => {
         let next = at +. ms->Int.toFloat /. 1000.
@@ -140,14 +160,18 @@ let make = (~clock: Clock.t): Tone.t => {
       oscillator->stop(last +. 0.2)
       // A timer, not the end of the oscillator: a context that the system
       // holds would never say it.
-      let wait = clock.after(((last -. begins) *. 1000.)->Math.round->Float.toInt + 60, ends)
+      let wait = clock.after(((last -. begins) *. 1000.)->Math.round->Float.toInt + 60, () => {
+        playing := (() => ())
+        ends()
+      })
       playing :=
         (
           () => {
             wait()
-            volume->cancel(0.)
-            volume->setTarget(0., context->currentTime, attack /. 3.)
-            oscillator->stop(context->currentTime +. 0.05)
+            let at = soon(context)
+            fader->gain->setValueAtTime(1., at)
+            fader->gain->ramp(0., at +. fade)
+            oscillator->stop(at +. 2. *. fade)
           }
         )
     },
