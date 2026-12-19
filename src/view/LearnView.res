@@ -61,7 +61,7 @@ module Levels = {
         )
         ->React.array}
       </main>
-      <Tabs on="learn" />
+      {Live.chats ? <Tabs on="learn" /> : React.null}
     </>
   })
 }

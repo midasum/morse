@@ -112,7 +112,7 @@ let make = () => <>
   <header className="mx-3 flex h-20 shrink-0 items-center gap-2">
     <Back onClick=back />
     <h1 className="font-title text-2xl font-semibold">
-      {React.string(Live.shelf.reads("name")->Option.getOr(""))}
+      {React.string(Live.chats ? Live.shelf.reads("name")->Option.getOr("") : "Settings")}
     </h1>
   </header>
   <main className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-4 pb-8 before:mt-auto">
@@ -128,32 +128,36 @@ let make = () => <>
         ->Array.find(((_, name)) => name == label)
         ->Option.forEach(((language, _)) => Live.learning.speaks(language))}
     />
-    <Choice
-      title="A message ends"
-      first={switch Live.ends.contents {
-      | Silence(2000) => "after a short silence"
-      | Silence(6000) => "after a long silence"
-      | Silence(_) => "after a silence"
-      | Button => "with a button"
-      }}
-      onChoose={label =>
-        Live.setsEnds(
-          switch label {
-          | "after a short silence" => Silence(2000)
-          | "after a long silence" => Silence(6000)
-          | "with a button" => Button
-          | _ => Silence(3000)
-          },
-        )}
-      options=[
-        ("after a short silence", "2 s"),
-        ("after a silence", "3 s"),
-        ("after a long silence", "6 s"),
-        ("with a button", ""),
-      ]
-    />
-    <button onClick={_ => Live.leaves()} className="h-14 shrink-0 text-lg text-muted">
-      {React.string("I am another person")}
-    </button>
+    {Live.chats
+      ? <>
+          <Choice
+            title="A message ends"
+            first={switch Live.ends.contents {
+            | Silence(2000) => "after a short silence"
+            | Silence(6000) => "after a long silence"
+            | Silence(_) => "after a silence"
+            | Button => "with a button"
+            }}
+            onChoose={label =>
+              Live.setsEnds(
+                switch label {
+                | "after a short silence" => Silence(2000)
+                | "after a long silence" => Silence(6000)
+                | "with a button" => Button
+                | _ => Silence(3000)
+                },
+              )}
+            options=[
+              ("after a short silence", "2 s"),
+              ("after a silence", "3 s"),
+              ("after a long silence", "6 s"),
+              ("with a button", ""),
+            ]
+          />
+          <button onClick={_ => Live.leaves()} className="h-14 shrink-0 text-lg text-muted">
+            {React.string("I am another person")}
+          </button>
+        </>
+      : React.null}
   </main>
 </>

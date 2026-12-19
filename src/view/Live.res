@@ -1,6 +1,11 @@
 // What the screens share: the sound, the clock, the hand of the person, the
 // settings, the learning game, and the rows of the person.
 
+/** The chat and the ranking need a gate, and only the dev server has one: the
+ fake radif. The built app has the learning game only. When the gate is online,
+ remove this value and each place that reads it. */
+let chats: bool = %raw(`import.meta.env.DEV`)
+
 let clock = LiveClock.make()
 let tone = LiveTone.make(~clock)
 
@@ -91,7 +96,7 @@ let keeps = (id, name) => {
 
 let (session, sets) = Tilia.signal(
   switch (shelf.reads("me"), shelf.reads("name")) {
-  | (Some(id), Some(name)) if id != "" =>
+  | (Some(id), Some(name)) if chats && id != "" =>
     keeps(id, name)
     Some(Tilia.readonly(starts(id, name)))
   | _ => None

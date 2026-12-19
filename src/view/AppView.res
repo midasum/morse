@@ -13,15 +13,16 @@ let make = TiliaReact.leaf(() => {
   })
   <div className="phone">
     {switch (Live.session.value, at->String.split("/")->Array.map(decodeURIComponent)) {
-    | (None, _) => <WhoView />
+    | (None, _) if Live.chats => <WhoView />
+    | (_, ["learn"]) => <LearnView.Levels />
+    | (_, ["learn", "play"]) => <LearnView.Round />
+    | (_, ["learn", "letters"]) => <LettersView />
+    | (_, ["learn", number]) => <LearnView.Level number />
+    | (_, ["settings"]) => <SettingsView />
+    | (None, _) => <LearnView.Levels />
     | (Some({data: session}), path) =>
       switch path {
-      | ["learn"] => <LearnView.Levels />
-      | ["learn", "play"] => <LearnView.Round />
-      | ["learn", "letters"] => <LettersView />
-      | ["learn", number] => <LearnView.Level number />
       | ["ranking"] => <RankingView session />
-      | ["settings"] => <SettingsView />
       | ["new"] => <ChatView.Persons key="new" chat=session.chat me=session.rows.me />
       | ["with", id] => <ChatView.With key=id chat=session.chat id />
       | ["add", id] =>
