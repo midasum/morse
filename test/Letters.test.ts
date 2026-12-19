@@ -1,0 +1,222 @@
+// The letters game, as Louda plays it.
+import { beforeEach, describe, expect, it } from 'vitest';
+import * as Grid from '../src/domain/Grid.res.mjs';
+import * as Letters from '../src/domain/feature/Letters.res.mjs';
+import { keyed } from './hand';
+
+let now: number;
+let timers: { at: number; run: () => void }[];
+let playing: { marks: number[]; stop: () => void } | undefined;
+let ended: number[];
+let seed: number;
+
+const clock = {
+  now: () => now,
+  after: (ms: number, run: () => void) => {
+    const timer = { at: now + ms, run };
+    timers.push(timer);
+    return () => void (timers = timers.filter(t => t !== timer));
+  },
+};
+const tone = {
+  on: () => {},
+  off: () => {},
+  plays: (marks: number[], ends: () => void) => {
+    playing?.stop();
+    const stop = clock.after(marks.reduce((sum, ms) => sum + ms, 0), () => ((playing = undefined), ends()));
+    playing = { marks, stop };
+  },
+  stops: () => (playing?.stop(), void (playing = undefined)),
+};
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const waits = (ms: number) => {
+  const until = now + ms;
+  for (;;) {
+    const next = timers.filter(t => t.at <= until).sort((a, b) => a.at - b.at)[0];
+    if (!next) break;
+    timers = timers.filter(t => t !== next);
+    now = next.at;
+    next.run();
+  }
+  now = until;
+};
+
+const all = [...'abcdefghijklmnopqrstuvwxyz'];
+const game = (letters = all) => {
+  const made = Letters.make(clock, tone, random, letters, 1, (score: number) => void ended.push(score));
+  made.begins();
+  return made;
+};
+type Game = ReturnType<typeof game>;
+const shown = (game: Game): string[] => game.places.filter(Boolean);
+/** The letter that plays. */
+const heard = (game: Game) => shown(game).find(letter => `${keyed(letter, 140)}` === `${playing!.marks}`)!;
+const finds = (game: Game) => {
+  const letter = heard(game);
+  game.touches(letter);
+  return letter;
+};
+
+beforeEach(() => {
+  now = 0;
+  timers = [];
+  playing = undefined;
+  ended = [];
+  seed = 42;
+});
+
+describe('The grid', () => {
+  it('has a place for each letter, and one letter in each place', () => {
+    for (const letter of all) expect(Grid.place(letter), letter).toBeGreaterThanOrEqual(0);
+    let grid: string[] = Grid.start(all, random);
+    expect(grid).toHaveLength(3);
+    for (let i = 0; i < 30; i++) {
+      const before = grid.length;
+      grid = Grid.adds(grid, all, random);
+      expect(grid).toHaveLength(Math.min(12, before + 1));
+      expect(new Set(grid.map(letter => Grid.place(letter))).size).toBe(grid.length);
+    }
+  });
+
+  it('has only the letters of the words', () => {
+    expect(new Set(Grid.letters(['le', 'je t aime']))).toEqual(new Set('lejtaim'));
+    const few: string[] = Grid.adds(Grid.start(['a', 'e'], random), ['a', 'e'], random);
+    expect(new Set(few)).toEqual(new Set('ae'));
+  });
+});
+
+describe('A touch', () => {
+  // Game, fixture 3
+  it('on the wrong letter keeps the grid, and brings the next help', () => {
+    const play = game();
+    const before = shown(play);
+    const right = heard(play);
+    const wrong = before.find(letter => letter !== right)!;
+    expect(play.help).toBe('Nothing');
+    for (const help of ['Signs', 'Letter', 'Letter']) {
+      play.touches(wrong);
+      expect([shown(play), play.count, play.wrong]).toEqual([before, 0, wrong]);
+      waits(500);
+      expect([heard(play), play.help]).toEqual([right, help]);
+    }
+  });
+
+  // Game, fixture 3
+  it('on the right letter takes it away, and the next one plays', () => {
+    const play = game();
+    const before = shown(play);
+    const right = finds(play);
+    // At once: no timer runs before the letter goes.
+    expect(shown(play)).toEqual(before.filter(letter => letter !== right));
+    expect([play.found, play.count]).toEqual([right, 1]);
+    waits(200);
+    expect(heard(play)).not.toBe(right);
+  });
+
+  it('does nothing between two letters', () => {
+    const play = game();
+    finds(play);
+    for (const letter of shown(play)) play.touches(letter);
+    expect([play.count, play.wrong]).toEqual([1, undefined]);
+  });
+});
+
+describe('A grid', () => {
+  // Game, fixture 4
+  it('never goes down to one letter, and gets one more after no wrong touch', () => {
+    const play = game();
+    const places = [...play.places];
+    finds(play);
+    waits(400);
+    finds(play);
+    waits(400);
+    expect(shown(play)).toHaveLength(4);
+    places.forEach((letter, i) => letter && expect(play.places[i]).toBe(letter));
+  });
+
+  it('keeps its size after a wrong touch', () => {
+    const play = game();
+    play.touches(shown(play).find(letter => letter !== heard(play))!);
+    waits(600);
+    finds(play);
+    waits(400);
+    finds(play);
+    waits(400);
+    expect(shown(play)).toHaveLength(3);
+  });
+
+  it('plays the letter again when nobody touches', () => {
+    const play = game();
+    const letter = heard(play);
+    const time = keyed(letter, 140).reduce((sum, ms) => sum + ms, 0);
+    waits(time + 100);
+    expect([playing, play.sounds]).toEqual([undefined, false]);
+    waits(1000);
+    expect([heard(play), play.sounds]).toEqual([letter, true]);
+  });
+
+  it('shows the marks at the third sound, and the letter at the fifth', () => {
+    const play = game();
+    const letter = heard(play);
+    const time = keyed(letter, 140).reduce((sum, ms) => sum + ms, 0) + 1000;
+    const helps = Array.from({ length: 6 }, () => {
+      const { help } = play;
+      waits(time);
+      return help;
+    });
+    expect(helps).toEqual(['Nothing', 'Nothing', 'Signs', 'Signs', 'Letter', 'Letter']);
+    finds(play);
+    waits(200);
+    expect([play.help, play.plays]).toEqual(['Nothing', 8]);
+  });
+});
+
+describe('The score', () => {
+  // Game, fixture 5
+  it('stays when the bar goes down', () => {
+    const play = game();
+    finds(play);
+    waits(400);
+    const { score, bar } = play;
+    waits(10000);
+    expect(play.bar).toBeLessThan(bar);
+    expect(play.score).toBe(score);
+  });
+
+  it('heats the screen from 500 points, and the screen cools when the person stops', () => {
+    expect([0, 0.49, 0.5, 0.75, 1, 1.4].map(bar => Number(Letters.heat(bar).toFixed(2)))).toEqual([0, 0, 0.3, 0.65, 1, 1]);
+    const play = game();
+    const heats = Array.from({ length: 8 }, () => {
+      finds(play);
+      waits(200);
+      return play.heat;
+    });
+    expect(heats[0]).toBe(0);
+    expect(heats[7]).toBeGreaterThan(0.6);
+    expect(play.excited).toBe(false);
+    finds(play);
+    waits(200);
+    finds(play);
+    expect(play.excited).toBe(true);
+    waits(30000);
+    expect([play.heat, play.excited, play.score > 900]).toEqual([0, false, true]);
+  });
+
+  it('comes after 60 seconds, and the sound stops', () => {
+    const play = game();
+    finds(play);
+    waits(59900);
+    expect(play.moment).toBe('Plays');
+    waits(200);
+    expect([play.moment, play.left, ended]).toEqual(['Ended', 0, [play.score]]);
+    expect([timers, playing]).toEqual([[], undefined]);
+  });
+
+  it('does not come when the person leaves', () => {
+    const play = game();
+    finds(play);
+    play.stops();
+    waits(90000);
+    expect(ended).toEqual([]);
+  });
+});

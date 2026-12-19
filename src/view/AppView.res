@@ -18,6 +18,8 @@ let make = TiliaReact.leaf(() => {
       switch path {
       | ["learn"] => <LearnView.Levels />
       | ["learn", "play"] => <LearnView.Round />
+      | ["learn", "letters"] => <LettersView />
+      | ["learn", number] => <LearnView.Level number />
       | ["ranking"] => <RankingView session />
       | ["settings"] => <SettingsView />
       | ["new"] => <ChatView.Persons key="new" chat=session.chat me=session.rows.me />

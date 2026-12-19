@@ -1,19 +1,8 @@
-## Backlog
-
-### Bitchat
-
-Out of the croquis, decided by Anna on 2026-12-18.
-
-- The Bluetooth mesh of bitchat needs a native app: Safari on iOS has no Web Bluetooth.
-- Its private messages use a format of its own: https://github.com/permissionlesstech/bitchat/blob/main/WHITEPAPER.md
-- Its code is in the public domain: https://github.com/permissionlesstech/bitchat
-- To check: a web page can perhaps reach its public channels through Nostr relays. Anybody reads them.
-
-## Next
-
-## Current
-
-### Croquis of the morse chat #anna
+---
+title: Croquis of the morse chat
+tags: anna
+order: 1
+---
 
 Mode: croquis. Anna said on 2026-12-18 to build it on @tilia/query, with a fake radif until the API settles.
 
@@ -32,7 +21,7 @@ The app is also a test of the new radif (`~/git/radif/packages/website/content/p
 - A helper: the person types a text, sees its signs, and keys it. The letters light up one by one.
 - The time of a message is a cursor, not the clock: a wrong letter goes away, and a long pause becomes short.
 
-Drawings: `chat.svg`, `learn.svg`, `helper.svg` and `time.svg` in `.maia/drawings/`.
+Drawings: `chat.svg`, `learn.svg`, `helper.svg`, `time.svg` and `rounds.svg` in `.maia/drawings/`.
 
 **The finger**
 
@@ -71,7 +60,7 @@ Drawings: `chat.svg`, `learn.svg`, `helper.svg` and `time.svg` in `.maia/drawing
 | 4 | long words | bonjour, merci |
 | 5 | short phrases | je t aime |
 
-Each level has the same five rounds, of ten questions:
+Each level has the same five rounds, of six questions:
 
 | Round | The person gets | The person does |
 | --- | --- | --- |
@@ -86,15 +75,16 @@ Each level has the same five rounds, of ten questions:
 - A touch on the circle plays the sound again, and the choices hide while it plays.
 - In round 4 the same place plays the sound first, then becomes the key. A circle just above the key zone plays the sound again. To check on the phone.
 - Settled by Anna, 2026-12-18: the signs under the letters go away at the first touch. The person learns the letters by heart.
-- Added by Claude, to confirm: the helper of the chat does the same. After a wrong letter, its right sign comes back until the next touch. The game shows it until "Next".
+- Added by Claude, to confirm: the helper of the chat does the same. After a wrong letter, its right sign comes back until the next touch. The game shows it until the person touches the cross.
 - In rounds 3, 4 and 5 the letters light up one by one, in green.
-- Settled by Anna, 2026-12-18: a fail is a fail. In the game, a wrong letter ends the word. The screen shows the wrong letter in red with its right sign, and waits for "Next". A wrong choice waits for "Next" too.
+- Settled by Anna, 2026-12-18: a fail is a fail. In the game, a wrong letter ends the word. The screen shows the wrong letter in red with its right sign, and waits for a touch on the cross. A wrong choice waits for it too. There is no "Next" button.
 - Settled by Anna, 2026-12-18: the time counts only with no fail. One wrong answer, and the level has no time until the person starts it again at round 1.
-- Settled by Anna, 2026-12-18: each level starts with its words. Each word shows with its signs, and a touch plays it. It shows each time the person opens a level, at any round, and after a failed round. The person presses "Start round N" to start the challenge.
+- Settled by Anna, 2026-12-18: each level starts with its words. Each word shows with its signs, and a touch plays it. It shows each time the person opens a round, and after a failed round. The person presses "Start round N" to start the challenge.
+- Settled by Anna, 2026-12-18: a touch on a level opens the screen of its rounds (`rounds.svg`). Each round shows its name and its best score, with its best time when the score is 6/6. The rounds passed and the next one are open, the others are grey. A round that the person plays again gives points, and does not change the time of the level. "Stop" goes back to this screen.
 - Settled by Anna, 2026-12-18: an answer changes the color of its mark at the top. A good answer is a green dash, a wrong one is a red dot. The circle takes the color too, with a check or a cross, so the color is not the only sign.
 - Settled by Anna, 2026-12-18: the listen circle has a triangle, because it plays and does not record. A round never starts by itself: the person presses. Then each next word plays by itself, 0.45 s after a good answer.
 - Settled by Anna, 2026-12-18: the app measures the time of a level. It is the sum of its rounds, from the first question. The words screen does not count, and a question counts for one minute at most. The levels show the best time.
-- 8 correct answers of 10 pass a round. Five rounds pass a level, and open the next one.
+- Settled by Anna, 2026-12-18: a round has 6 questions, because 10 were too long. 5 correct answers of 6 pass it. Five rounds pass a level, and open the next one.
 - A wrong answer comes back later in the round. Nobody loses a point or a life.
 - Points: 5 with the signs, 10 without them, and up to 5 more for a regular rhythm.
 - Each language has its own words, level and points.
@@ -107,12 +97,12 @@ Each level has the same five rounds, of ten questions:
 3. Paul turns the code on. He sees dots and dashes in place of circles. Mary still sees circles.
 4. Paul is in a train with no network. He keys "AMI". The circle waits. The network returns, and the message goes.
 5. Dan joins the group Harmony II. He hears the messages of the group.
-6. Paul and Mary each start a dialog together while they are offline. (Open in serving.md.)
+6. Paul and Mary each start a dialog together while they are offline. They have one dialog: its id comes from its two persons (settled in serving.md).
 7. Paul tries to change a message that is closed. The server refuses.
 8. Paul keys fast, and his thumb touches a circle. The app takes a mark and plays nothing.
 9. Louda starts in French at level 1, round 1. She touches the circle, hears "le" and sees its signs, with no choices. The choices show, and she chooses "le". She gets 5 points.
 10. Louda hears "tu" in round 4, with no signs. She keys "tu". She gets 10 points, and more for her rhythm.
-11. Louda keys "t", then "a" for "u". The "t" is green, the "u" is red with its right sign, and the word is failed. She presses "Next". "tu" comes again later in the round.
+11. Louda keys "t", then "a" for "u". The "t" is green, the "u" is red with its right sign, and the word is failed. She touches the cross. "tu" comes again later in the round.
 12. Louda passes round 5 of level 1. Level 2 opens, and Paul sees her at level 2 in the ranking of Harmony II.
 13. In Harmony II, Dan has level 2 and 410 points. Paul has level 2 and 640 points. Paul is before Dan.
 
@@ -126,6 +116,7 @@ Each level has the same five rounds, of ten questions:
 21. Louda is not sure. She touches the circle again. The choices hide, the sound plays, and the choices come back in the same order.
 22. Louda is in no group. She learns, and sees her own level and points only.
 23. Paul opens Harmony II one time. In the train, he opens its ranking for the first time. The answer is complete.
+24. Louda has passed rounds 1 and 2 of level 2. She touches level 2, and sees round 3 as the next one, with rounds 4 and 5 in grey. She plays round 1 again and gets 6/6. Her best score changes, she gets her points, and the time of the level does not change.
 
 **Technical decisions**
 
@@ -173,7 +164,3 @@ Proposed, except where a line says "Settled". The open notes can change them.
 8. [x] Ranking, from the points of the game
 9. [ ] The interface in French, English and German: its texts are in English now
 10. [x] List of findings for serving.md: `docs/radif-needs.md`
-
-## Done
-
-## Cancelled

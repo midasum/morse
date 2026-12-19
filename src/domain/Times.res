@@ -1,35 +1,55 @@
 // The time that the person takes to finish each level, in ms.
 
-/** `spent` is the time of the rounds since round 1. None: a fail, or the app did
- not measure the level from its first round. Only a level with no fail has a
- time. */
-type level = {spent: option<int>, best: option<int>}
+/** The rounds of a level in order, from round 1, with no fail: their time, and
+ how many they are. */
+type run = {spent: int, rounds: int}
+/** No run: a fail, or the app did not measure the level from its first round.
+ Only a level with no fail has a time. */
+type level = {run: option<run>, best: option<int>}
 type t = array<level>
 
-let none: t = Array.make(~length=5, {spent: None, best: None})
+let none: t = Array.make(~length=5, {run: None, best: None})
 
 let changes = (times: t, level, change) =>
   times->Array.mapWithIndex((time, i) => i == level - 1 ? change(time) : time)
 
-/** The person plays round 1 of a level. */
-let starts = (times, level) => times->changes(level, time => {...time, spent: Some(0)})
+/** The round that comes next in the run. To redo another round changes nothing. */
+let counts = (time, round) =>
+  switch time.run {
+  | Some({rounds}) => round == rounds + 1
+  | None => false
+  }
+
+/** The person plays a round. Round 1 starts a run when there is none, or when
+ the level is already `finished`. */
+let starts = (times, level, round, ~finished) =>
+  times->changes(level, time =>
+    round == 1 && (finished || time.run == None)
+      ? {...time, run: Some({spent: 0, rounds: 0})}
+      : time
+  )
 
 /** A round ends. */
-let adds = (times, level, ms) =>
-  times->changes(level, time => {...time, spent: time.spent->Option.map(spent => spent + ms)})
+let adds = (times, level, round, ms) =>
+  times->changes(level, time =>
+    time->counts(round)
+      ? {...time, run: time.run->Option.map(({spent}) => {spent: spent + ms, rounds: round})}
+      : time
+  )
 
 /** One wrong answer: the level has no time until it starts again. */
-let fails = (times, level) => times->changes(level, time => {...time, spent: None})
+let fails = (times, level, round) =>
+  times->changes(level, time => time->counts(round) ? {...time, run: None} : time)
 
 type finished = {time: int, best: bool}
 
-/** The level ends: its time, and if it is the best one. */
+/** The level ends with its last round: its time, and if it is the best one. */
 let ends = (times: t, level) =>
   switch times[level - 1] {
-  | Some({spent: Some(time), best}) =>
+  | Some({run: Some({spent: time, rounds}), best}) if rounds == Rounds.last =>
     let better = best->Option.mapOr(true, best => time < best)
     (
-      times->changes(level, _ => {spent: None, best: better ? Some(time) : best}),
+      times->changes(level, _ => {run: None, best: better ? Some(time) : best}),
       Some({time, best: better}),
     )
   | _ => (times, None)
@@ -37,12 +57,18 @@ let ends = (times: t, level) =>
 
 let best = (times: t, level) => times[level - 1]->Option.flatMap(time => time.best)
 
-let writes = (times: t) => {
-  let text = ms => ms->Option.mapOr("-", ms => ms->Int.toString)
-  times->Array.map(({spent, best}) => text(spent) ++ "/" ++ text(best))->Array.join(" ")
-}
+/** For each level "spent:rounds/best". */
+let writes = (times: t) =>
+  times
+  ->Array.map(({run, best}) =>
+    run->Option.mapOr("-", ({spent, rounds}) => `${spent->Int.toString}:${rounds->Int.toString}`) ++
+    "/" ++
+    best->Option.mapOr("-", ms => ms->Int.toString)
+  )
+  ->Array.join(" ")
 
-let digits = /^(-|\d+)\/(-|\d+)$/
+// The first version had no rounds in its run: its best times stay.
+let digits = /^(-|\d+(:\d)?)\/(-|\d+)$/
 
 let reads = (text): t => {
   let times = text->String.split(" ")
@@ -52,8 +78,14 @@ let reads = (text): t => {
   ) {
     times->Array.map(time =>
       switch time->String.split("/") {
-      | [spent, best] => {spent: Int.fromString(spent), best: Int.fromString(best)}
-      | _ => {spent: None, best: None}
+      | [run, best] => {
+          run: switch run->String.split(":")->Array.map(n => Int.fromString(n)) {
+          | [Some(spent), Some(rounds)] => Some({spent, rounds})
+          | _ => None
+          },
+          best: Int.fromString(best),
+        }
+      | _ => {run: None, best: None}
       }
     )
   } else {

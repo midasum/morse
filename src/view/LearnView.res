@@ -22,10 +22,7 @@ module Levels = {
           <button
             key={level.number->Int.toString}
             disabled={!level.open_}
-            onClick={_ => {
-              learning.opens(level.number)
-              go("learn/play")
-            }}
+            onClick={_ => go(`learn/${level.number->Int.toString}`)}
             className={"flex max-h-32 min-h-20 flex-1 shrink-0 items-center gap-4 rounded-box px-5 text-left " ++
             (level.now ? "border-3 border-live bg-card" : "border-2 border-faint") ++ (
               level.open_ ? "" : " text-soft"
@@ -69,6 +66,99 @@ module Levels = {
   })
 }
 
+/** The rounds of a level: the person chooses one. */
+module Level = {
+  @react.component
+  let make = TiliaReact.leaf((~number) =>
+    switch learning.levels->Array.find(level => level.number->Int.toString == number) {
+    | None => <Levels />
+    | Some(level) =>
+      <>
+        <header className="flex h-20 shrink-0 items-center gap-2 pr-5 pl-3">
+          <Back onClick={() => go("learn")} />
+          <h1 className="flex-1 font-title text-2xl font-semibold">
+            {React.string(`Level ${number}`)}
+          </h1>
+          <p className="text-lg text-muted"> {React.string(level.name)} </p>
+        </header>
+        <main
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-8 before:mt-auto"
+        >
+          <button
+            onClick={_ => {
+              learning.finds(level.number)
+              go("learn/letters")
+            }}
+            className="flex max-h-32 min-h-20 flex-1 shrink-0 items-center gap-4 rounded-box border-2 border-sign px-5 text-left"
+          >
+            <span ariaHidden=true className="grid w-6 grid-cols-2 gap-1">
+              {Array.fromInitializer(~length=4, k =>
+                <span key={k->Int.toString} className="aspect-square rounded-xs bg-sign" />
+              )->React.array}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xl"> {React.string("Letters")} </span>
+              <span className="block truncate text-muted">
+                {React.string("a game: hear it, touch it")}
+              </span>
+            </span>
+            {level.letters->Option.mapOr(React.null, score =>
+              <span className="shrink-0 font-title text-xl font-semibold"> {React.int(score)} </span>
+            )}
+          </button>
+          {level.rounds
+          ->Array.map(round =>
+            <button
+              key={round.number->Int.toString}
+              disabled={!round.open_}
+              onClick={_ => {
+                learning.opens(level.number, round.number)
+                go("learn/play")
+              }}
+              className={"flex max-h-32 min-h-20 flex-1 shrink-0 items-center gap-4 rounded-box px-5 text-left " ++
+              (round.now ? "border-3 border-live bg-card" : "border-2 border-faint") ++ (
+                round.open_ ? "" : " text-soft"
+              )}
+            >
+              <span className="w-6 text-center font-title text-3xl font-semibold">
+                {React.int(round.number)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xl"> {React.string(round.name)} </span>
+                <span className={"block truncate " ++ (round.open_ ? "text-muted" : "")}>
+                  {React.string(round.does)}
+                </span>
+              </span>
+              {switch round.best {
+              | Some({correct, time}) =>
+                <span className="shrink-0 text-right">
+                  <span className="block font-title text-xl font-semibold">
+                    {React.string(`${correct->Int.toString}/${Rounds.length->Int.toString}`)}
+                  </span>
+                  {time->Option.mapOr(
+                    React.null,
+                    time =>
+                      <span className="block text-muted"> {React.string(Times.text(time))} </span>,
+                  )}
+                </span>
+              | None if round.now =>
+                <span className="shrink-0 font-title text-lg font-semibold text-live">
+                  {React.string("next")}
+                </span>
+              | None => React.null
+              }}
+            </button>
+          )
+          ->React.array}
+        </main>
+      </>
+    }
+  )
+}
+
+/** Stop the round: back to the rounds of its level. */
+let leaves = (play: Play.t) => go(`learn/${play.level->Int.toString}`)
+
 /** The way out, the answers, and what to do. */
 module Head = {
   @react.component
@@ -78,7 +168,7 @@ module Head = {
         ariaLabel={`Question ${(play.at + 1)->Int.toString} of ${Rounds.length->Int.toString}`}
         className="flex items-center gap-2 pr-4"
       >
-        <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick={() => go("learn")} />
+        <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick={() => leaves(play)} />
         <Results results=play.results length=Rounds.length />
       </div>
       <p className="mt-3 text-center text-xl text-muted"> {React.string(label)} </p>
@@ -101,7 +191,7 @@ module Meeting = {
     let phrases = play.words->Array.some(word => word->String.length > 5)
     <>
       <header className="flex shrink-0 items-center gap-2 px-3 pt-3">
-        <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick={() => go("learn")} />
+        <Icon label="Stop" d="M6 6l12 12M18 6L6 18" onClick={() => leaves(play)} />
         <h1 className="font-title text-xl font-semibold">
           {React.string(`Level ${play.level->Int.toString}`)}
         </h1>
@@ -144,7 +234,18 @@ module Meeting = {
   })
 }
 
-/** Four words. After the answer, the right one is lit. */
+/** The signs of the word, while it plays. */
+module Signs = {
+  @react.component
+  let make = (~word) => {
+    let long = word->String.length > 3
+    <div className={long ? "mb-12 px-2" : "mb-24"}>
+      <Code center=true words={signs(word)} unit={long ? 7 : 13} color="bg-live" />
+    </div>
+  }
+}
+
+/** Four words. A good answer is lit, and a wrong one stays crossed out. */
 module Choices = {
   @react.component
   let make = TiliaReact.leaf((~play: Play.t) => {
@@ -157,7 +258,7 @@ module Choices = {
       ->Array.map(word =>
         <button
           key=word
-          disabled={told != None}
+          disabled={told != None || play.refused->Array.includes(word)}
           onClick={_ => play.chooses(word)}
           className={"h-28 rounded-box border-2 px-2 font-title leading-tight short:h-18 " ++
           (word->String.length > 8
@@ -165,9 +266,9 @@ module Choices = {
             : word->String.length > 5
             ? "text-2xl "
             : "text-4xl ") ++ (
-            told != None && word == play.word
+            told == Some(word) && play.good
               ? "border-good bg-good font-semibold text-on-answer"
-              : told == Some(word)
+              : play.refused->Array.includes(word)
               ? "border-bad text-bad line-through"
               : "border-soft bg-card"
           )}
@@ -185,14 +286,10 @@ module Choices = {
 module Listens = {
   @react.component
   let make = TiliaReact.leaf((~play: Play.t) =>
-    <main className="flex min-h-0 flex-1 flex-col justify-end gap-8 px-4 pb-4 short:gap-4">
+    <main className="flex min-h-0 flex-1 flex-col justify-end gap-8 px-4 pb-10 short:gap-4">
       <div className="flex min-h-0 flex-1 items-end justify-center">
         {switch play.moment {
-        | Plays if play.signs =>
-          let long = play.word->String.length > 3
-          <div className={long ? "mb-12 px-2" : "mb-24"}>
-            <Code center=true words={signs(play.word)} unit={long ? 7 : 13} color="bg-live" />
-          </div>
+        | Plays if play.signs => <Signs word=play.word />
         | Answers | Told(_) => <Choices play />
         | _ => React.null
         }}
@@ -200,23 +297,18 @@ module Listens = {
       <div className="flex shrink-0 justify-center">
         <Listen playing={play.moment == Plays} told={told(play)} onClick=play.plays />
       </div>
-      // The place of the button stays, so the circle never moves.
-      <div className="flex h-16 shrink-0 flex-col">
-        {told(play) == Some(false)
-          ? <Wide onClick=play.next> {React.string("Next")} </Wide>
-          : React.null}
-      </div>
     </main>
   )
 }
 
-/** Rounds 3, 4 and 5: the letters light up one by one. */
+/** Rounds 3, 4 and 5: the letters light up one by one. After a wrong letter,
+ the good ones stay, and the person keys this letter again. */
 module Keys = {
   @react.component
   let make = TiliaReact.leaf((~play: Play.t) => {
     let keying = Live.useKeying(~guide=play.word, ~onMessage=play.keyed, ~onWrong=play.misses)
     let told = told(play)
-    let failed = told == Some(false)
+    let failed = keying.wrong != None
     <>
       <main className="flex min-h-0 flex-1 items-center justify-center">
         <Guide
@@ -231,8 +323,8 @@ module Keys = {
       {play.round == 4
         ? <div className="flex shrink-0 justify-end px-4 pb-3">
             <button
-              ariaLabel={failed ? "Next" : "Listen again"}
-              disabled={told == Some(true)}
+              ariaLabel="Listen again"
+              disabled={told != None}
               onClick={_ => play.plays()}
               className="glow flex size-16 items-center justify-center rounded-full bg-act"
             >
@@ -245,11 +337,6 @@ module Keys = {
         <Touch keying closed={told != None} className="key flex min-h-0 flex-1 flex-col">
           <Zone on=keying.pressed tall="flex-1" told />
         </Touch>
-        {failed
-          ? <div className="shrink-0 px-3 pb-3">
-              <Wide onClick=play.next> {React.string("Next")} </Wide>
-            </div>
-          : React.null}
       </div>
     </>
   })
@@ -304,7 +391,7 @@ module RoundEnd = {
           </p>
         | None if opens =>
           <p className="text-xl text-muted">
-            {React.string("Only a level with no fail has a time")}
+            {React.string("A level has a time when its five rounds have no fail")}
           </p>
         | None => React.null
         }}
@@ -332,7 +419,7 @@ module RoundEnd = {
               : "Again",
           )}
         </Wide>
-        <button onClick={_ => go("learn")} className="h-14 text-lg text-muted">
+        <button onClick={_ => leaves(play)} className="h-14 text-lg text-muted">
           {React.string("Stop here")}
         </button>
       </div>
@@ -358,11 +445,12 @@ module Round = {
     | Some({moment: Meets} as play) => <Meeting play />
     | Some(play) =>
       let label = switch (play.moment, play.round) {
-      | (Told(_), _) if play.good => "Good"
-      | (Told(_), 1 | 2) => `It was "${play.word}"`
-      | (Told(_), _) => "It comes again"
+      | (Told(_), _) if play.good => play.missed ? "You have it" : "Good"
+      | (Told(_), 1 | 2) => "Not this one"
+      | (Told(_), _) => "Not this sign"
       | (Ready, _) => `Round ${play.round->Int.toString}: press play to start`
       | (Plays, _) => "Listen"
+      | _ if play.missed => "Try again"
       | (_, 1 | 2) => "Choose, or listen again"
       | (_, 3) => "Key what you see"
       | (_, 4) => "Repeat it"
@@ -373,7 +461,9 @@ module Round = {
         {switch play.moment {
         | Ready | Plays if play.round == 4 =>
           <>
-            <main className="min-h-0 flex-1" />
+            <main className="flex min-h-0 flex-1 items-end justify-center px-4">
+              {play.moment == Plays && play.signs ? <Signs word=play.word /> : React.null}
+            </main>
             <div className="flex shrink-0 justify-center pb-10">
               <Listen playing={play.moment == Plays} onClick=play.plays />
             </div>

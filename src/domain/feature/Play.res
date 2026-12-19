@@ -1,6 +1,6 @@
 open Tilia
 
-// One round of the learning game: ten questions.
+// One round of the learning game: six questions.
 
 type moment =
   /** The person meets the words of the level, before the round. */
@@ -11,15 +11,15 @@ type moment =
   | Plays
   /** The choices show, or the key is open. */
   | Answers
-  /** The answer of the person. A good one stays for a moment, and a wrong one
-   stays until the person presses. */
+  /** The answer of the person, for a moment. After a wrong one, the word plays
+   again and the person tries again. */
   | Told(string)
   | Ended
 
 type t = {
   level: int,
   round: int,
-  /** The signs help the person. */
+  /** The signs of the word now help the person: it is new, or it failed. */
   signs: bool,
   moment: moment,
   /** The words of the level, and the one that plays before the round. */
@@ -33,8 +33,12 @@ type t = {
   at: int,
   word: string,
   choices: array<string>,
+  /** The wrong choices of this question. */
+  refused: array<string>,
   /** The last answer was good. */
   good: bool,
+  /** This question has a fail: the person learns the word, with no points. */
+  missed: bool,
   /** The answers of the round, in order. */
   results: array<bool>,
   correct: int,
@@ -42,16 +46,13 @@ type t = {
   passed: bool,
   /** The time of the answers, in ms. */
   time: int,
-  /** Start the round, or play the word again. After a fail, go to the next
-   question, as `next`. */
+  /** Start the round, or play the word again. */
   plays: unit => unit,
   chooses: string => unit,
   /** The person keyed the word. */
   keyed: Keying.message => unit,
-  /** The person keyed a wrong letter: the word fails at once. */
+  /** The person keyed a wrong letter: they key it again. */
   misses: unit => unit,
-  /** After a fail, go to the next question. */
-  next: unit => unit,
   /** Stop the sound and the timers. */
   stops: unit => unit,
 }
@@ -62,7 +63,10 @@ type state = {
   mutable at: int,
   mutable questions: array<string>,
   mutable choices: array<string>,
+  mutable refused: array<string>,
   mutable good: bool,
+  mutable missed: bool,
+  mutable signs: bool,
   mutable results: array<bool>,
   mutable correct: int,
   mutable points: int,
@@ -76,9 +80,9 @@ let unit = 140
  phone away. */
 let longest = 60000.
 
-/** The time before a fail can go, in ms: the finger can still key the rest of
- the letter. */
-let reads = 600.
+/** The time of a wrong answer before the word plays again, in ms: the finger
+ can still key the rest of the letter. */
+let reads = 600
 
 let make = (
   ~clock: Clock.t,
@@ -88,19 +92,26 @@ let make = (
   ~level: int,
   ~round: int,
   ~meets: bool,
+  ~knows: string => bool,
+  ~onAnswer: (string, bool) => unit,
   ~onPoints: int => unit,
   ~onFail: unit => unit,
   ~onEnd: t => unit,
 ): t => {
   let questions = Rounds.questions(words, random)
   let choices = word => Rounds.choices(words, word, random)
+  let signs = word => Rounds.signs(round, ~known=knows(word))
+  let first = questions->Array.getUnsafe(0)
   let state = tilia({
     moment: meets ? Meets : Rounds.hears(round) ? Ready : Answers,
     playing: None,
     at: 0,
     questions,
-    choices: choices(questions->Array.getUnsafe(0)),
+    choices: choices(first),
+    refused: [],
     good: false,
+    missed: false,
+    signs: signs(first),
     results: [],
     correct: 0,
     points: 0,
@@ -108,7 +119,6 @@ let make = (
   })
   let wait = ref(() => ())
   let since = ref(0.)
-  let failed = ref(0.)
   let self = ref(None)
   let word = () => state.questions[state.at]->Option.getOr("")
 
@@ -133,38 +143,58 @@ let make = (
     } else {
       state.at = state.at + 1
       state.choices = choices(word())
+      state.refused = []
+      state.missed = false
+      state.signs = signs(word())
       asks()
     }
 
-  let leavesFail = () =>
-    switch state.moment {
-    | Told(_) if !state.good && clock.now() -. failed.contents >= reads => next()
-    | _ => ()
+  // The word plays with its signs, and the person tries again. The key is open
+  // at once: a touch stops the sound.
+  let teaches = () => {
+    state.signs = true
+    if Rounds.keys(round) {
+      state.moment = Answers
+      tone.plays(Morse.timing(word(), unit), () => ())
+    } else {
+      sounds()
     }
+  }
 
-  let tells = (answer, good, rhythm) => {
+  // Only the first answer of a question counts.
+  let counts = (good, rhythm) => {
     let took = Math.min(longest, clock.now() -. since.contents)
     state.time = state.time + took->Math.round->Float.toInt
-    state.good = good
     state.results = Array.concat(state.results, [good])
-    state.moment = Told(answer)
+    onAnswer(word(), good)
     if good {
-      let points = Rounds.points(round, rhythm)
+      let points = Rounds.points(~signs=state.signs, rhythm)
       state.correct = state.correct + 1
       state.points = state.points + points
       onPoints(points)
-      wait := clock.after(450, next)
     } else {
+      state.missed = true
       state.questions = Rounds.again(state.questions, state.at)
-      failed := clock.now()
       onFail()
     }
+  }
+
+  let tells = (answer, good, rhythm) => {
+    if !state.missed {
+      counts(good, rhythm)
+    }
+    state.good = good
+    state.moment = Told(answer)
+    if !good && !Rounds.keys(round) {
+      state.refused = Array.concat(state.refused, [answer])
+    }
+    wait := (good ? clock.after(450, next) : clock.after(reads, teaches))
   }
 
   let play = carve(({derived}) => {
     level,
     round,
-    signs: Rounds.signs(round),
+    signs: derived(_ => state.signs),
     moment: derived(_ => state.moment),
     words,
     playing: derived(_ => state.playing),
@@ -182,7 +212,9 @@ let make = (
     at: derived(_ => state.at),
     word: derived(_ => word()),
     choices: derived(_ => state.choices),
+    refused: derived(_ => state.refused),
     good: derived(_ => state.good),
+    missed: derived(_ => state.missed),
     results: derived(_ => state.results),
     correct: derived(_ => state.correct),
     points: derived(_ => state.points),
@@ -191,23 +223,27 @@ let make = (
     plays: () =>
       switch state.moment {
       | Ready => asks()
+      // The good letters stay, so the key stays on the screen.
+      | Answers if state.missed && Rounds.keys(round) => teaches()
       | Plays | Answers if Rounds.hears(round) => sounds()
-      | Told(_) => leavesFail()
       | _ => ()
       },
     chooses: answer =>
-      if state.moment == Answers && !Rounds.keys(round) {
+      if (
+        state.moment == Answers &&
+        !Rounds.keys(round) &&
+        !(state.refused->Array.includes(answer))
+      ) {
         tells(answer, answer == word(), 0)
       },
     keyed: message =>
       if state.moment == Answers && Rounds.keys(round) {
-        tells(message.text, message.errors == 0, Rounds.rhythm(word(), message.marks))
+        tells(message.text, true, Rounds.rhythm(word(), message.marks))
       },
     misses: () =>
       if state.moment == Answers && Rounds.keys(round) {
         tells("", false, 0)
       },
-    next: leavesFail,
     stops: () => {
       wait.contents()
       tone.stops()

@@ -105,7 +105,7 @@ module Guide = {
                     ? "border-sign font-semibold text-ink"
                     : "border-faint text-muted"}`}
               >
-                {React.string(hidden && at >= done && !failed ? `\u00a0` : letter)}
+                {React.string(hidden && at >= done && !(failed && now) ? `\u00a0` : letter)}
               </span>
               <span className={signs == All || (signs == Next && now) ? "flex" : "invisible flex"}>
                 <Letter letter unit />

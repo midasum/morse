@@ -11,6 +11,17 @@ type t = {
 let start = {level: 1, round: 0, points: 0}
 let levels = 5
 
+/** The person passed the five rounds of a level. */
+let finished = (progress, level) =>
+  level < progress.level || (level == progress.level && progress.round == Rounds.last)
+
+/** The person can play the rounds already passed, and the next one. */
+let opens = (progress, level, round) =>
+  level >= 1 &&
+  round >= 1 &&
+  round <= Rounds.last &&
+  (level < progress.level || (level == progress.level && round <= progress.round + 1))
+
 /** A round ends. It moves the progress when it is the next round, and the
  answers are good. */
 let ends = (progress, level, round, correct) =>

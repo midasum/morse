@@ -4,12 +4,22 @@
 // signs, key. 4 hear, key. 5 see the word, key.
 
 let last = 5
-let length = 10
+let length = 6
 /** The correct answers that pass a round. */
-let enough = 8
+let enough = 5
+
+/** The name of each round, and what the person does. */
+let names = [
+  ("Hear and see", "choose the word"),
+  ("Hear", "choose the word"),
+  ("See the signs", "key the word"),
+  ("Repeat", "hear it, then key it"),
+  ("From memory", "see the word, then key it"),
+]
 
 let hears = round => round == 1 || round == 2 || round == 4
-let signs = round => round == 1 || round == 3
+/** The signs show: always in round 3, and for a new word when it plays. */
+let signs = (round, ~known) => round == 3 || (hears(round) && !known)
 let keys = round => round >= 3
 
 /** The same values in another order. `random` gives a number from 0 to 1. */
@@ -19,7 +29,7 @@ let shuffle = (values, random) =>
   ->Array.toSorted(((a, _), (b, _)) => a -. b)
   ->Array.map(((_, value)) => value)
 
-/** Ten words: all the words, then all of them again. */
+/** The words of the questions: no word comes again before all the others. */
 let questions = (words, random): array<string> => {
   let questions = []
   while questions->Array.length < length {
@@ -50,7 +60,7 @@ let choices = (words, word, random) =>
   ->Array.concat([word])
   ->shuffle(random)
 
-let points = (round, rhythm) => (signs(round) ? 5 : 10) + rhythm
+let points = (~signs, rhythm) => (signs ? 5 : 10) + rhythm
 
 /** The rhythm, from 0 to 5: how near the marks are to a dot and to 3 dots, at
  the speed of the person. */

@@ -29,18 +29,18 @@ describe('The words', () => {
 });
 
 describe('The questions of a round', () => {
-  it.each([1, 2, 3, 4, 5])('are ten, use each word, and never repeat the one before (draw %i)', seed => {
+  it.each([1, 2, 3, 4, 5])('are six, use each word, and never repeat the one before (draw %i)', seed => {
     const questions: string[] = Rounds.questions(words, draw(seed));
-    expect(questions).toHaveLength(10);
+    expect(questions).toHaveLength(6);
     expect(new Set(questions)).toEqual(new Set(words));
     questions.slice(1).forEach((word, i) => expect(word).not.toBe(questions[i]));
   });
 
   it('bring back a wrong word two questions later', () => {
-    const questions = ['le', 'la', 'tu', 'je', 'le', 'la', 'tu', 'je', 'le', 'la'];
-    expect(Rounds.again(questions, 0)).toEqual(['le', 'la', 'le', 'je', 'le', 'la', 'tu', 'je', 'le', 'la']);
-    expect(Rounds.again(questions, 8)[9]).toBe('le');
-    expect(Rounds.again(questions, 9)).toEqual(questions);
+    const questions = ['le', 'la', 'tu', 'je', 'le', 'la'];
+    expect(Rounds.again(questions, 0)).toEqual(['le', 'la', 'le', 'je', 'le', 'la']);
+    expect(Rounds.again(questions, 4)[5]).toBe('le');
+    expect(Rounds.again(questions, 5)).toEqual(questions);
   });
 
   it.each([1, 2, 3])('show four different choices, with the right one (draw %i)', seed => {
@@ -53,7 +53,12 @@ describe('The questions of a round', () => {
 
 describe('The points', () => {
   it('are 5 with the signs and 10 without them', () => {
-    expect([1, 2, 3, 4, 5].map(round => Rounds.points(round, 0))).toEqual([5, 10, 5, 10, 10]);
+    expect([true, false].map(signs => Rounds.points(signs, 0))).toEqual([5, 10]);
+  });
+
+  it('follow the signs: always in round 3, and for a new word when it plays', () => {
+    expect([1, 2, 3, 4, 5].map(round => Rounds.signs(round, false))).toEqual([true, true, true, true, false]);
+    expect([1, 2, 3, 4, 5].map(round => Rounds.signs(round, true))).toEqual([false, false, true, false, false]);
   });
 
   it('give up to 5 more for a regular rhythm', () => {
@@ -67,26 +72,26 @@ describe('The points', () => {
 });
 
 describe('The progress', () => {
-  it('goes to the next round with 8 correct answers, and not with 7', () => {
-    expect(Progress.ends(Progress.start, 1, 1, 7)).toEqual(Progress.start);
-    expect(Progress.ends(Progress.start, 1, 1, 8)).toEqual({ level: 1, round: 1, points: 0 });
+  it('goes to the next round with 5 correct answers, and not with 4', () => {
+    expect(Progress.ends(Progress.start, 1, 1, 4)).toEqual(Progress.start);
+    expect(Progress.ends(Progress.start, 1, 1, 5)).toEqual({ level: 1, round: 1, points: 0 });
   });
 
   // Fixture 12
   it('opens the next level after the fifth round', () => {
-    expect(Progress.ends({ level: 1, round: 4, points: 300 }, 1, 5, 9)).toEqual({ level: 2, round: 0, points: 300 });
+    expect(Progress.ends({ level: 1, round: 4, points: 300 }, 1, 5, 5)).toEqual({ level: 2, round: 0, points: 300 });
   });
 
   it('does not move for a round that is already passed', () => {
     const progress = { level: 2, round: 3, points: 300 };
-    expect(Progress.ends(progress, 1, 5, 10)).toEqual(progress);
-    expect(Progress.ends(progress, 2, 2, 10)).toEqual(progress);
+    expect(Progress.ends(progress, 1, 5, 6)).toEqual(progress);
+    expect(Progress.ends(progress, 2, 2, 6)).toEqual(progress);
   });
 
   it('stops at the fifth round of the last level', () => {
-    const progress = Progress.ends({ level: 5, round: 4, points: 900 }, 5, 5, 10);
+    const progress = Progress.ends({ level: 5, round: 4, points: 900 }, 5, 5, 6);
     expect(progress).toEqual({ level: 5, round: 5, points: 900 });
-    expect(Progress.ends(progress, 5, 5, 10)).toEqual(progress);
+    expect(Progress.ends(progress, 5, 5, 6)).toEqual(progress);
   });
 
   it('comes back from its text, and starts again from a text with no meaning', () => {

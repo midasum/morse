@@ -21,7 +21,8 @@ let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
     )
   }
 
-  // Between two rounds only: a round gives points at each answer.
+  // Between two rounds only: a round gives points at each answer. The letters
+  // game gives its points at its end.
   let rests = () =>
     switch learning.play {
     | None | Some({moment: Ended}) => true

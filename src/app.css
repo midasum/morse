@@ -203,12 +203,15 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The whole screen of a telephone or a tablet that stands. */
+/* The whole screen of a telephone or a tablet that stands. Fixed, with no dvh:
+   an app on the home screen of Android can count its system bars in dvh, and the
+   bottom of the screen goes away. */
 .phone {
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100dvh;
   margin: 0 auto;
   overflow: hidden;
   background: var(--page);
@@ -246,6 +249,105 @@ button:active {
   animation: tells 0.28s ease-out;
 }
 
+/* The letters game. A mark fills while it sounds. */
+@keyframes fills {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+.fills {
+  animation: fills linear both;
+}
+
+/* A letter comes in the grid. */
+@keyframes comes {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.comes {
+  animation: comes 0.16s ease-out;
+}
+
+/* A letter goes: it grows, and its marks fly away. */
+@keyframes grows {
+  from {
+    transform: scale(1.1);
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.grows {
+  animation: grows 0.4s ease-out forwards;
+}
+
+@keyframes flies {
+  from {
+    transform: translateX(0.75rem);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(calc(4.5rem + 5rem * var(--heat, 0))) scale(0.4);
+    opacity: 0;
+  }
+}
+
+.flies {
+  animation: flies 0.45s ease-out forwards;
+}
+
+/* From 500 points the letters shake and light up, more and more up to 1000.
+   --heat goes from 0 to 1. */
+@keyframes shakes {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(calc(-4px * var(--heat)), calc(2px * var(--heat))) rotate(calc(-5deg * var(--heat)));
+  }
+  40% {
+    transform: translate(calc(3px * var(--heat)), calc(-3px * var(--heat))) rotate(calc(4deg * var(--heat)));
+  }
+  60% {
+    transform: translate(calc(-2px * var(--heat)), calc(-2px * var(--heat))) rotate(calc(-3deg * var(--heat)));
+  }
+  80% {
+    transform: translate(calc(4px * var(--heat)), calc(3px * var(--heat))) rotate(calc(5deg * var(--heat)));
+  }
+}
+
+.hot .shakes {
+  animation: shakes 0.36s linear infinite;
+}
+
+.hot .warms {
+  border-color: color-mix(in srgb, var(--live) calc(100% * var(--heat)), var(--soft));
+  box-shadow: 0 0 calc(1.75rem * var(--heat)) color-mix(in srgb, var(--live) calc(60% * var(--heat)), transparent);
+}
+
+/* From 900 points the squares go through all the colors. A wrong one stays red. */
+@keyframes hues {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+.excited .warms {
+  background: color-mix(in srgb, var(--live) 40%, var(--card));
+  animation:
+    shakes 0.36s linear infinite,
+    hues 1.6s linear infinite;
+}
+
 @keyframes plays {
   from {
     box-shadow: 0 0 0 6px var(--gap), 0 0 0 10px var(--live);
@@ -260,8 +362,15 @@ button:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tells {
+  .tells,
+  .comes,
+  .hot .shakes,
+  .excited .warms {
     animation: none;
+  }
+
+  .burst {
+    display: none;
   }
 
   .plays {
