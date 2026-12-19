@@ -12,15 +12,22 @@ let none: t = Array.fromInitializer(~length=Progress.levels, _ =>
 let best = (scores: t, level, round) =>
   scores[level - 1]->Option.flatMap(rounds => rounds[round - 1]->Option.flatMap(best => best))
 
-/** A round ends: more correct answers are better, then a shorter time. */
+/** More correct answers are better, then a shorter time. */
+let beats = (score, before) =>
+  if score.correct != before.correct {
+    score.correct > before.correct
+  } else {
+    switch (score.time, before.time) {
+    | (Some(time), Some(before)) => time < before
+    | (Some(_), None) => true
+    | (None, _) => false
+    }
+  }
+
+/** A round ends. */
 let adds = (scores: t, level, round, correct, time): t => {
   let score = {correct, time: correct == Rounds.length ? Some(time) : None}
-  let better = switch best(scores, level, round) {
-  | None => true
-  | Some(before) if before.correct != correct => correct > before.correct
-  | Some({time: Some(before)}) => time < before
-  | Some({time: None}) => false
-  }
+  let better = best(scores, level, round)->Option.mapOr(true, before => score->beats(before))
   !better
     ? scores
     : scores->Array.mapWithIndex((rounds, i) =>
@@ -29,6 +36,18 @@ let adds = (scores: t, level, round, correct, time): t => {
           : rounds->Array.mapWithIndex((best, j) => j == round - 1 ? Some(score) : best)
       )
 }
+
+/** The best scores of two devices. */
+let joins = (a: t, b: t): t =>
+  a->Array.mapWithIndex((rounds, i) =>
+    rounds->Array.mapWithIndex((one, j) =>
+      switch (one, best(b, i + 1, j + 1)) {
+      | (Some(score), Some(before)) => Some(score->beats(before) ? score : before)
+      | (Some(_), None) => one
+      | (None, other) => other
+      }
+    )
+  )
 
 /** "6:48000 5 - - -/…": the rounds, then the levels. */
 let writes = (scores: t) =>

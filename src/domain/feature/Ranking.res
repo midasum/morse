@@ -21,17 +21,11 @@ let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
     )
   }
 
-  // Between two rounds only: a round gives points at each answer. The letters
-  // game gives its points at its end.
-  let rests = () =>
-    switch learning.play {
-    | None | Some({moment: Ended}) => true
-    | _ => false
-    }
+  // Between two rounds only: a round gives points at each answer.
   observe(() => {
     let {level, points} = learning.progress
     let language = Learning.code(learning.language)
-    if points > 0 && rests() {
+    if points > 0 && learning.rests {
       let late =
         chat.talks->Array.filter(talk =>
           talk.group && score(talk.id, rows.me, language) != Some((level, points))

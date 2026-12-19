@@ -138,8 +138,11 @@ let make = (
 
   let next = () =>
     if state.at + 1 >= Rounds.length {
-      state.moment = Ended
-      self.contents->Option.forEach(onEnd)
+      // The end and its result are one change for the ones who look.
+      batch(() => {
+        state.moment = Ended
+        self.contents->Option.forEach(onEnd)
+      })
     } else {
       state.at = state.at + 1
       state.choices = choices(word())
@@ -230,9 +233,7 @@ let make = (
       },
     chooses: answer =>
       if (
-        state.moment == Answers &&
-        !Rounds.keys(round) &&
-        !(state.refused->Array.includes(answer))
+        state.moment == Answers && !Rounds.keys(round) && !(state.refused->Array.includes(answer))
       ) {
         tells(answer, answer == word(), 0)
       },

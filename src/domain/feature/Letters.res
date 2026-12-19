@@ -181,8 +181,10 @@ let make = (
     state.now = clock.now()
     if state.score->Score.over(rules, state.now) {
       stops()
-      state.moment = Ended
-      onEnd(score())
+      batch(() => {
+        state.moment = Ended
+        onEnd(score())
+      })
     } else {
       ticks := clock.after(100, tick)
     }

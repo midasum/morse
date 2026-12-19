@@ -16,7 +16,7 @@ exact rhythm. The app also works with no network.
 | Dialogue | A place, with the bar `none` | Its seats | Its admin |
 | Message: `author`, `alphabet`, `marks` | Its Dialogue | The seats of the Dialogue | Its author, one time: it never changes |
 | Score: `author`, `language`, `level`, `points` | Each group of the person | The seats of the group | Its author |
-| Progress: `language`, `level`, `round`, `points` | The Home of the person | The person | The person |
+| Progress: `language`, `level`, `round`, `points`, `times`, `scores`, `length`, `known`, `letters`, `revision` | The Home of the person | The person | The person |
 
 ## What fits in Serving
 
@@ -191,5 +191,7 @@ a check with three browsers on one server.
 | F8 | **An offline message moves.** It is last on its device, then takes its place in the order of the gate. | Paul sees his message go below the ones that Mary sent before. |
 | F9 | **A Score is a copy that the gate cannot check.** | A person can write any level. This is acceptable in a toy app. |
 | F10 | **A person finds another person with a link**, settled by Anna. Nobody lists the names: a device asks an `Author` by its id. | The link of the fake has only the id of Paul, and no end. The id is not a secret: each member of a group reads it, and can write to Paul. The real gate will refuse this dialog, because it asks for a trusted Contact (`stories/direct-seat.yaml` in radif). Open in `api.md`: a link with a secret and an end time, which gives the two Contacts. In the code, `invited` opens the link and `starts` starts the dialog, so the first one can change alone. |
+| F11 | **The progress of two devices needs a check of the revision.** Two devices of one person write with no network, then both come back. | If the last write wins, the gate keeps the progress of one device only. In the fake, a Progress has the `revision` that the device read. The gate refuses a write on an older one, and answers `conflict` with its row. The device joins the two and writes again. radif must supply this check. |
+| F12 | **The texts of a Progress are the ones of the device**: the best time of each level, the best score of each round of `length` questions, the count of each known word, the best letters game. | The gate reads none of them, and limits their length. The largest one now has 276 letters. |
 
 Not tried: a real phone, two tabs of one person, and a place with thousands of rows.

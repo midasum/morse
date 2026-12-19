@@ -19,6 +19,15 @@ let answers = (known: t, word, good): t => {
   known
 }
 
+/** The highest count of each word, from two devices. */
+let joins = (a: t, b: t): t => {
+  let known = a->Dict.copy
+  b->Dict.forEachWithKey((other, word) =>
+    known->Dict.set(word, Math.Int.max(count(a, word), other))
+  )
+  known
+}
+
 /** "le:3/je t aime:1" */
 let writes = (known: t) =>
   known

@@ -42,6 +42,9 @@ let make = (~me, ~line: Line.t, ~kv: TiliaQuery.Store.Kv.t, ~now): Store.t => {
         answers->Array.forEach(answer =>
           switch answer {
           | Saved({row}) => channel.set(row)
+          // The row of the gate joins the one that waits, and the next tick
+          // sends it.
+          | Conflict({row}) => channel.conflict(row)
           | Refused({id, message}) => channel.reject(id, message)
           | Invalid({id, message}) => channel.reject(id, message, ~kind=Invalid)
           }
@@ -52,13 +55,14 @@ let make = (~me, ~line: Line.t, ~kv: TiliaQuery.Store.Kv.t, ~now): Store.t => {
 
   // The row of the gate can come before the answer of a push: another device made
   // the same place, or an answer was lost. The row of the gate then wins, and
-  // the push goes again with it. A score and a name have one author: the last
-  // edit stays.
+  // the push goes again with it. The progress takes the best of both. A score and
+  // a name have one author: the last edit stays.
   let merge = (~change: TiliaQuery.change<Row.t>, ~remote: Row.t) =>
     switch change {
     | Created({edited}) | Updated({edited}) =>
       switch remote {
       | Dialogue(_) | Seat(_) | Message(_) => takes(edited, remote)
+      | Progress(_) => takes(edited, Learned.rebases(edited, ~onto=remote))
       | Score(_) | Author(_) => ()
       }
       true
@@ -91,6 +95,11 @@ let make = (~me, ~line: Line.t, ~kv: TiliaQuery.Store.Kv.t, ~now): Store.t => {
     switch query.array(ask) {
     | Loaded({data}) => data
     | Loading | NoData(_) => []
+    }
+  let home = () =>
+    switch query.array(Place({id: Row.homeId(me)})) {
+    | Loaded({claim: Fresh, data}) => Some(data)
+    | Loaded(_) | Loading | NoData(_) => None
     }
   let places = () =>
     rows(Mine({id: me}))->Array.filterMap(row =>
@@ -125,6 +134,7 @@ let make = (~me, ~line: Line.t, ~kv: TiliaQuery.Store.Kv.t, ~now): Store.t => {
     Store.me,
     places: derived(_ => places),
     place: derived(_ => id => rows(Place({id: id}))),
+    home: derived(_ => home),
     name: derived(_ => name),
     writes: rows => batch(() => rows->Array.forEach(row => kept.upsert(Row.copy(row)))),
     refused: derived(_ =>

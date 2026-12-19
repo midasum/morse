@@ -70,6 +70,9 @@ let starts = (id, name) => {
   let line = Line.make(LiveLine.opens(~me=id, ~clock))
   let rows = Rows.make(~me=id, ~line, ~kv=indexedDb({"name": `morse ${id}`}), ~now=date)
   let chat = Chat.make(~rows, ~clock, ~tone, ~shelf, ~mints)
+  // The game is now the one of this person, with what the device learned before.
+  learning.enters(id)
+  Home.make(~rows, ~learning)->ignore
   let ranking = Ranking.make(~rows, ~chat, ~learning)
   // The others find the person by this name.
   Tilia.observe(() => {

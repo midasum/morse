@@ -6,6 +6,8 @@ type write = {row: Row.t}
 @tag("answer")
 type answer =
   | @as("saved") Saved({row: Row.t})
+  /** The device did not read the last row: here it is. */
+  | @as("conflict") Conflict({row: Row.t})
   /** A rule says no. */
   | @as("refused") Refused({id: string, message: string})
   /** The app has an error: the same write fails again. */

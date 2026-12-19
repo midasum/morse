@@ -9,6 +9,9 @@ type t = {
   places: unit => array<string>,
   /** Each row of a place. */
   place: string => array<Row.t>,
+  /** Each row of the Home of the person. None until the gate gave it: what the
+   device kept from before can be old. */
+  home: unit => option<array<Row.t>>,
   /** The public name of a person. */
   name: string => option<string>,
   writes: array<Row.t> => unit,

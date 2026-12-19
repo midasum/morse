@@ -57,6 +57,22 @@ let ends = (times: t, level) =>
 
 let best = (times: t, level) => times[level - 1]->Option.flatMap(time => time.best)
 
+/** The best times of two devices. A run stays on its device: the first one. */
+let joins = (a: t, b: t): t =>
+  a->Array.mapWithIndex((one, i) =>
+    switch b[i] {
+    | None => one
+    | Some(other) => {
+        run: one.run == None ? other.run : one.run,
+        best: switch (one.best, other.best) {
+        | (Some(a), Some(b)) => Some(Math.Int.min(a, b))
+        | (Some(_), None) => one.best
+        | (None, best) => best
+        },
+      }
+    }
+  )
+
 /** For each level "spent:rounds/best". */
 let writes = (times: t) =>
   times

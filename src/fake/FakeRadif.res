@@ -1,7 +1,8 @@
 // A fake radif: the gate in memory, on the proposal of api.md in radif. It
 // answers find, watch, follow, push and signal.
 //
-// A place says who reads: a seat. A field says who writes: the author.
+// A place says who reads: a seat. A field says who writes: the author. The Home of
+// a person has no seat: only this person reads and writes in it.
 
 type entry = {row: Row.t, stamp: int}
 type saved = {source: string, clock: int, entries: array<entry>}
@@ -54,7 +55,7 @@ let reads = (radif, me, ask: Ask.t) =>
   switch ask {
   | Author(_) => true
   | Mine({id}) => id == me
-  | Place({id}) => radif->sits(me, id)
+  | Place({id}) => id == Row.homeId(me) || radif->sits(me, id)
   }
 
 // === Who writes
@@ -68,8 +69,11 @@ let isCount: 'a => bool = %raw(`value => Number.isInteger(value) && value >= 0 &
 let isList: 'a => bool = %raw(`value => Array.isArray(value)`)
 let isFlag: 'a => bool = %raw(`value => typeof value === "boolean"`)
 let isNumber: 'a => bool = %raw(`value => Number.isFinite(value)`)
-let isRow: 'a => bool = %raw(`value => value !== null && typeof value === "object" && ["Author", "Dialogue", "Seat", "Message", "Score"].includes(value.class)`)
+let isRow: 'a => bool = %raw(`value => value !== null && typeof value === "object" && ["Author", "Dialogue", "Seat", "Message", "Score", "Progress"].includes(value.class)`)
 let isTitle: 'a => bool = %raw(`value => typeof value === "string" && value.length <= 80`)
+
+/** The 36 words of a language make 300 letters. */
+let isKept: 'a => bool = %raw(`value => typeof value === "string" && value.length <= 4000`)
 
 let areMarks = (marks, most) =>
   isList(marks) &&
@@ -99,6 +103,12 @@ let valid = (row: Row.t) =>
     isText(language) &&
     isCount(level) &&
     isCount(points)
+  | Progress(row) =>
+    isText(row.id) &&
+    isText(row.place) &&
+    isText(row.language) &&
+    [row.level, row.round, row.points, row.length, row.revision]->Array.every(isCount) &&
+    [row.times, row.scores, row.known, row.letters]->Array.every(isKept)
   }
 
 type verdict =
@@ -106,6 +116,8 @@ type verdict =
   | Lands(Row.t)
   /** The row is there already: the answer is the row of the gate. */
   | Stands(Row.t)
+  /** The device did not read this row, the last one. */
+  | Moved(Row.t)
   | No(string)
 
 /** The id of a dialog has the person and one other. */
@@ -149,6 +161,9 @@ let judge = (radif, me, row: Row.t): verdict => {
     } else {
       before->Option.mapOr(Lands(row), before => Stands(before))
     }
+  // An id that another person can compute must not be taken from its owner.
+  | (Message({id}), _) if id->String.startsWith(Row.progress) =>
+    No("This is not the id of a message")
   | (Message({author, place}), None) =>
     author == me && radif->sits(me, place)
       ? Lands(row)
@@ -162,6 +177,16 @@ let judge = (radif, me, row: Row.t): verdict => {
     author == me && id == Row.scoreId(place, author, language) && radif->sits(me, place)
       ? Lands(row)
       : No("The author writes their own score, with a seat in the place")
+  | (Progress({id, place, language, revision}), before) =>
+    if place != Row.homeId(me) || id != Row.progressId(me, language) {
+      No("A person writes in their own Home only")
+    } else {
+      switch before {
+      | Some(Progress({revision: last}) as before) if last != revision => Moved(before)
+      | None | Some(Progress(_)) => Lands(row)
+      | Some(_) => No("Another row has this id")
+      }
+    }
   | (_, Some(_)) => No("Another row has this id")
   }
 }
@@ -240,6 +265,7 @@ let lands = (radif, row: Row.t) => {
   let stamp = radif.clock
   let row = switch row {
   | Message(message) => Row.Message({...message, order: stamp})
+  | Progress(progress) => Row.Progress({...progress, revision: progress.revision + 1})
   | row => row
   }
   radif.entries->Map.set(Row.id(row), {row, stamp})
@@ -274,6 +300,7 @@ let pushes = (radif, me, row: Row.t): Wire.answer =>
     switch radif->judge(me, row) {
     | Lands(row) => Saved({row: radif->lands(row)})
     | Stands(row) => Saved({row: row})
+    | Moved(row) => Conflict({row: row})
     | No(message) => Refused({id: Row.id(row), message})
     }
   }

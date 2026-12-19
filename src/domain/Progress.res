@@ -33,6 +33,17 @@ let ends = (progress, level, round, correct) =>
     {...progress, round}
   }
 
+/** The farthest one, whole: the level, then the round, then the points. */
+let joins = (a, b) => {
+  let farther =
+    a.level != b.level
+      ? a.level > b.level
+      : a.round != b.round
+      ? a.round > b.round
+      : a.points >= b.points
+  farther ? a : b
+}
+
 let writes = ({level, round, points}) =>
   [level, round, points]->Array.map(n => n->Int.toString)->Array.join(" ")
 
