@@ -1,0 +1,10 @@
+{
+  "name": "score",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "A score for learning games: it rewards a good rhythm, and a mistake never takes it down.",
+  "exports": { ".": { "types": "./src/Score.d.mts", "default": "./src/Score.res.mjs" } },
+  "files": ["src", "rescript.json", "LICENSE", "README.md"]
+}
