@@ -16,7 +16,8 @@ const game = ['hear it, touch it', 'Language to learn'];
 /** The line to the gate, the first screen, and the settings of the chat. */
 const chat = ['WebSocket', 'Who are you?', 'A message ends', 'I am another person'];
 
-describe('The built app', () => {
+// Each test builds the app: a busy machine needs more than the 5 s of vitest.
+describe('The built app', { timeout: 60000 }, () => {
   it('has the game, opens no line and asks no name', async () => {
     const app = await scripts('production');
     expect(game.filter(text => !app.includes(text))).toEqual([]);
