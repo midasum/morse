@@ -107,16 +107,23 @@ type verdict =
   | Stands(Row.t)
   | No(string)
 
+/** The id of a dialog has the person and one other. */
+let between = (me, id) =>
+  switch Row.pair(id) {
+  | Some((a, b)) => a != b && (a == me || b == me)
+  | None => false
+  }
+
 let judge = (radif, me, row: Row.t): verdict => {
   let before = radif->held(Row.id(row))
   switch (row, before) {
   | (Author({id}), _) => id == me ? Lands(row) : No("A person writes their own name only")
-  | (Dialogue({group, id}), Some(Dialogue(_) as before)) if !group =>
-    // The two persons can each start their dialog with no network.
-    switch Row.pair(id) {
-    | Some((a, b)) if a == me || b == me => Stands(before)
-    | _ => No("This dialog is between two other persons")
-    }
+  // A third person can compute the id. The answer is the same if the dialog
+  // exists or not.
+  | (Dialogue({group, id}), _) if (!group || Row.pair(id) != None) && !between(me, id) =>
+    No("A dialog is between the person and one other")
+  // The two persons can each start their dialog with no network.
+  | (Dialogue({group}), Some(Dialogue(_) as before)) if !group => Stands(before)
   | (Dialogue({author}), Some(Dialogue({author: first}) as before)) =>
     author == me && first == me ? Stands(before) : No("This place exists")
   | (Dialogue({group, id, author}), None) =>
@@ -127,10 +134,7 @@ let judge = (radif, me, row: Row.t): verdict => {
         ? Lands(row)
         : No("This is not the id of a group")
     } else {
-      switch Row.pair(id) {
-      | Some((a, b)) if a != b && (a == me || b == me) => Lands(row)
-      | _ => No("A dialog is between the person and one other")
-      }
+      Lands(row)
     }
   | (Seat({id, place, member, author}), before) =>
     let may = switch (radif->held(place), Row.pair(place)) {

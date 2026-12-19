@@ -88,10 +88,10 @@ Proposal:
    person is awake. Does an auditable place show it?
 2. Does an auditable place keep a removed message, or only the Event of the
    removal?
-3. M7: the id of a dialog of two persons could come from the ids of the two
-   Authors. The second creation then meets the first one, and merges. An id
-   that a third person can compute must give them nothing, not even "it
-   exists".
+3. M7, settled on 2026-12-18: the id of a dialog of two persons comes from the
+   ids of the two Authors. Still a proposal: the gate refuses a dialog when its
+   writer is not one of its two persons, with the same answer if it exists or
+   not. The fake does this.
 4. M4 needs "a field says who writes", which is not agreed, and a field that
    only the creation writes.
 5. M8: one Score for each author and language in a group. This can be an

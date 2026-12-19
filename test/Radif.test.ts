@@ -103,6 +103,19 @@ describe('Who writes', () => {
     expect(mary.push(seat('paul', place, 'mary')).row).toEqual(seat('paul'));
   });
 
+  it('a third person gets the same refusal if a dialog exists or not', () => {
+    const tries = (other: string) =>
+      [false, true].flatMap(group =>
+        ['dan', 'mary'].map(author => {
+          const id = Row.dialogId(other, 'mary');
+          const { answer, message } = dan.push({ ...dialogue, id, group, title: group ? 'x' : '', author });
+          return [answer, message];
+        }),
+      );
+    expect(tries('paul')).toEqual(tries('louda'));
+    expect(tries('paul').every(([answer]) => answer === 'refused')).toBe(true);
+  });
+
   it('a dialog has its two persons, and no third one', () => {
     expect(paul.push(seat('dan')).answer).toBe('refused');
     expect(dan.push(dialogue).answer).toBe('refused');
