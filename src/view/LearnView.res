@@ -231,8 +231,8 @@ module Keys = {
       {play.round == 4
         ? <div className="flex shrink-0 justify-end px-4 pb-3">
             <button
-              ariaLabel="Listen again"
-              disabled={told != None}
+              ariaLabel={failed ? "Next" : "Listen again"}
+              disabled={told == Some(true)}
               onClick={_ => play.plays()}
               className="glow flex size-16 items-center justify-center rounded-full bg-act"
             >

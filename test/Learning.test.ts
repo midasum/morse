@@ -333,6 +333,17 @@ describe('A fail', () => {
     expect(play.at).toBe(1);
   });
 
+  it('goes to the next word with the play button too, after the same delay', () => {
+    const play = from(4);
+    play.misses();
+    now += 300;
+    play.plays();
+    expect([play.at, playing]).toEqual([0, undefined]);
+    now += 400;
+    play.plays();
+    expect([play.at, play.moment]).toEqual([1, 'Plays']);
+  });
+
   it('is the only answer that waits for a press', () => {
     const play = from(3);
     now += 5000;

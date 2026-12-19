@@ -42,7 +42,8 @@ type t = {
   passed: bool,
   /** The time of the answers, in ms. */
   time: int,
-  /** Start the round, or play the word again. */
+  /** Start the round, or play the word again. After a fail, go to the next
+   question, as `next`. */
   plays: unit => unit,
   chooses: string => unit,
   /** The person keyed the word. */
@@ -135,6 +136,12 @@ let make = (
       asks()
     }
 
+  let leavesFail = () =>
+    switch state.moment {
+    | Told(_) if !state.good && clock.now() -. failed.contents >= reads => next()
+    | _ => ()
+    }
+
   let tells = (answer, good, rhythm) => {
     let took = Math.min(longest, clock.now() -. since.contents)
     state.time = state.time + took->Math.round->Float.toInt
@@ -185,6 +192,7 @@ let make = (
       switch state.moment {
       | Ready => asks()
       | Plays | Answers if Rounds.hears(round) => sounds()
+      | Told(_) => leavesFail()
       | _ => ()
       },
     chooses: answer =>
@@ -199,11 +207,7 @@ let make = (
       if state.moment == Answers && Rounds.keys(round) {
         tells("", false, 0)
       },
-    next: () =>
-      switch state.moment {
-      | Told(_) if !state.good && clock.now() -. failed.contents >= reads => next()
-      | _ => ()
-      },
+    next: leavesFail,
     stops: () => {
       wait.contents()
       tone.stops()
