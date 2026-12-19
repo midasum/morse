@@ -52,8 +52,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(vite@8.4.1(jiti@2.7.0))
       ws:
-        specifier: 8.18.3
-        version: 8.18.3
+        specifier: 8.23.3
+        version: 8.23.3
 
 packages:
 
@@ -640,8 +640,8 @@ packages:
     engines: {node: '>=20.11'}
     hasBin: true
 
-  ws@8.18.3:
-    resolution: {integrity: sha512-PEIGCY5tSlUt50cqyMXfCzX+oOPqN0vuGqWzbcJ2xvnkzkq46oOpz7dQaTDBdfICb4N14+GARUDw2XV2N4tvzg==}
+  ws@8.23.3:
+    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -1044,4 +1044,4 @@ snapshots:
 
   why-is-node-running@3.2.1: {}
 
-  ws@8.18.3: {}
+  ws@8.23.3: {}
