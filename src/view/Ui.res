@@ -14,12 +14,12 @@ module Sign = {
   @react.component
   let make = (~sign, ~unit=6, ~color="bg-sign") =>
     <span className="inline-flex items-center" style={{gap: px(unit)}}>
-      {Morse.marks(sign)
+      {Alphabet.marks(sign)
       ->Array.mapWithIndex((mark, i) =>
         <span
           key={i->Int.toString}
           className={"rounded-full " ++ color}
-          style={{height: px(unit), width: px(mark == Morse.Dash ? unit * 3 : unit)}}
+          style={{height: px(unit), width: px(mark == Alphabet.Dash ? unit * 3 : unit)}}
         />
       )
       ->React.array}
@@ -28,7 +28,7 @@ module Sign = {
 
 module Letter = {
   @react.component
-  let make = (~letter, ~unit=6, ~color="bg-sign") => <Sign sign={Morse.sign(letter)} unit color />
+  let make = (~letter, ~unit=6, ~color="bg-sign") => <Sign sign={Alphabet.sign(letter)} unit color />
 }
 
 /** The signs of a message, by word: 3 units between two letters, 7 between
@@ -64,7 +64,7 @@ module Code = {
 module Guide = {
   @react.component
   let make = (~text, ~done, ~signs: Keying.signs, ~hidden=false, ~failed=false, ~wrong=?) => {
-    let words = Morse.words(text)
+    let words = Alphabet.words(text)
     let longest = words->Array.reduce(0, (most, word) => Math.Int.max(most, word->String.length))
     let lines = words->Array.length
     let (size, unit) =
@@ -86,7 +86,7 @@ module Guide = {
           key={i->Int.toString}
           className={"flex items-start justify-center " ++ (longest > 6 ? "gap-3" : "gap-4")}
         >
-          {Morse.letters(word)
+          {Alphabet.letters(word)
           ->Array.mapWithIndex((letter, j) => {
             let at = starts(i) + j
             let now = at == done

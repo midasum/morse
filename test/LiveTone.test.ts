@@ -1,137 +1,100 @@
-// The level of the sound never jumps, whatever stops it. A small copy of Web
-// Audio computes the level of each voice, 48 times for each ms.
+// The wire to the thread of the sound: the real file of the thread, on a copy
+// of its world.
+import { tilia } from 'tilia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as LiveTone from '../src/service/LiveTone.res.mjs';
-import { keyed } from './hand';
 
-type Event = { at: number; to: number; kind: 'set' | 'ramp' | 'target'; tau: number };
-const rate = 48000;
+let Tone: any;
+let thread: any;
+let timers: { ms: number; run: () => void }[];
+let opens: () => void;
 
-class Param {
-  value = 1;
-  events: Event[] = [];
-  add = (kind: Event['kind'], to: number, at: number, tau = 0) => {
-    expect(at, 'a curve in the past').toBeGreaterThanOrEqual(now);
-    this.events.push({ kind, to, at, tau });
-    this.events.sort((a, b) => a.at - b.at);
-  };
-  setValueAtTime = (to: number, at: number) => this.add('set', to, at);
-  linearRampToValueAtTime = (to: number, at: number) => this.add('ramp', to, at);
-  setTargetAtTime = (to: number, at: number, tau: number) => this.add('target', to, at, tau);
-  levels(samples: number) {
-    let level = this.value;
-    return Array.from({ length: samples }, (_, i) => {
-      const t = i / rate;
-      const past = this.events.filter(event => event.at <= t).at(-1);
-      const next = this.events.find(event => event.at > t);
-      if (next?.kind === 'ramp') level += (next.to - level) / ((next.at - t) * rate + 1);
-      else if (past?.kind === 'target') level += (past.to - level) * (1 - Math.exp(-1 / (past.tau * rate)));
-      else if (past) level = past.to;
-      return level;
-    });
+vi.stubGlobal('AudioWorkletProcessor', class { port = { onmessage: (_: { data: unknown }) => {} }; });
+vi.stubGlobal('registerProcessor', (_: string, made: unknown) => void (Tone = made));
+vi.stubGlobal('currentTime', 0);
+vi.stubGlobal('currentFrame', 0);
+vi.stubGlobal('sampleRate', 48000);
+
+const make = () => LiveTone.make({ now: () => 0, after: (ms: number, run: () => void) => {
+  const timer = { ms, run };
+  timers.push(timer);
+  return () => void (timers = timers.filter(one => one !== timer));
+} });
+const turns = () => new Promise(done => setTimeout(done, 0));
+/** The loudest sample of the next 20 ms. */
+const hears = () => {
+  let most = 0;
+  for (let i = 0; i < 8; i++) {
+    const channel = new Float32Array(128);
+    expect(thread.process([], [[channel]])).toBe(true);
+    most = Math.max(most, ...channel.map(Math.abs));
   }
-}
-
-let now: number;
-let voices: { gains: Param[]; stop: number }[];
-let timers: (() => void)[];
-
-class Context {
-  get currentTime() { return now; }
-  destination = {};
-  resume = () => Promise.resolve();
-  createGain = () => ({ gain: new Param(), to: undefined as any, connect(to: any) { this.to = to; }, disconnect() {} });
-  createOscillator = () => {
-    const voice = { gains: [] as Param[], stop: Infinity };
-    voices.push(voice);
-    let first: any;
-    return {
-      frequency: {},
-      start: () => {},
-      stop: (at: number) => void (voice.stop = at),
-      connect: (to: any) => {
-        first = to;
-        Object.defineProperty(voice, 'gains', { get: () => { const all = []; for (let node = first; node?.gain; node = node.to) all.push(node.gain); return all; } });
-      },
-    };
-  };
-}
-
-/** The level of each voice. A voice that stops goes to 0 at once. */
-const levels = (seconds: number) =>
-  voices.map(({ gains, stop }) => {
-    const all = gains.map(gain => gain.levels(seconds * rate));
-    return all[0].map((_, i) => (i / rate >= stop ? 0 : all.reduce((level, gain) => level * gain[i], 1)));
-  });
-const smooth = (seconds = 1) => {
-  for (const level of levels(seconds)) {
-    const jump = level.reduce((most, value, i) => Math.max(most, i ? Math.abs(value - level[i - 1]) : value), 0);
-    expect(jump).toBeLessThan(0.003);
-  }
-};
-const loudest = (voice: number, from: number, to: number) => Math.max(...levels(1)[voice].slice(from * rate, to * rate));
-
-const make = () => {
-  const tone = LiveTone.make({ now: () => now * 1000, after: (_: number, run: () => void) => (timers.push(run), () => {}) });
-  tone.off();
-  return tone;
+  return most;
 };
 
-beforeEach(() => {
-  now = 0;
-  voices = [];
+beforeEach(async () => {
+  await import('../src/service/tone.worklet.mjs');
   timers = [];
+  thread = undefined;
   vi.stubGlobal('window', { addEventListener: () => {} });
   vi.stubGlobal('document', { visibilityState: 'visible' });
-  vi.stubGlobal('AudioContext', Context);
+  vi.stubGlobal('AudioContext', class {
+    currentTime = 0;
+    destination = {};
+    resume = () => Promise.resolve();
+    audioWorklet = { addModule: () => new Promise<void>(done => (opens = done)) };
+  });
+  vi.stubGlobal('AudioWorkletNode', class {
+    constructor() { thread = new Tone(); }
+    connect() {}
+    port = { postMessage: (event: unknown) => thread.port.onmessage({ data: structuredClone(event) }) };
+  });
 });
 
-describe('The level of the sound', () => {
-  it('is smooth for a message', () => {
-    make().plays(keyed('a', 100), () => {});
-    smooth();
-    expect(loudest(1, 0.04, 0.13)).toBeCloseTo(0.3, 2);
+describe('The tone', () => {
+  it('goes from the key to the sound, and back to silence', async () => {
+    const tone = make();
+    opens();
+    await turns();
+    expect(hears()).toBe(0);
+    tone.on();
+    expect(hears()).toBeCloseTo(0.3, 2);
+    tone.off();
+    hears();
+    hears();
+    expect(hears()).toBe(0);
   });
 
-  it.each([0, 0.02, 0.034, 0.08, 0.131, 0.15])('is smooth when a new message stops the first one after %f s', at => {
+  it('plays the marks of a stored message', async () => {
     const tone = make();
-    tone.plays(keyed('t', 100), () => {});
-    now = at;
-    tone.plays(keyed('e', 100), () => {});
-    smooth();
-    // The first one is silent before the new one starts.
-    expect(loudest(1, at + 0.02, 1)).toBe(0);
-    expect(loudest(2, 0, at + 0.029)).toBe(0);
-    expect(loudest(2, at + 0.05, at + 0.13)).toBeGreaterThan(0.29);
+    opens();
+    await turns();
+    const stored = tilia({ messages: [{ marks: [100, 50, 100] }] });
+    tone.plays(stored.messages[0].marks, () => {});
+    // The middle of the first mark.
+    vi.stubGlobal('currentFrame', 0.09 * 48000);
+    expect(hears()).toBeCloseTo(0.3, 2);
+    vi.stubGlobal('currentFrame', 0);
   });
 
-  it('is smooth when the key stops a message, and when touches come fast', () => {
-    const tone = make();
-    tone.plays(keyed('o', 100), () => {});
-    for (const [at, on] of [[0.1, true], [0.104, false], [0.11, true], [0.2, false], [0.21, true], [0.25, false]] as const) {
-      now = at;
-      if (on) tone.stops();
-      on ? tone.on() : tone.off();
-    }
-    smooth();
-    expect(loudest(0, 0.15, 0.2)).toBeCloseTo(0.3, 2);
+  it('keeps a touch that comes before the thread is ready', async () => {
+    make().on();
+    opens();
+    await turns();
+    expect(hears()).toBeCloseTo(0.3, 2);
   });
 
-  it('is smooth when the marks of another person come late', () => {
+  it('says the end of a message, but not of one that stops', async () => {
     const tone = make();
-    tone.sounds(0, 50, 100);
-    now = 0.1;
-    tone.sounds(0, -20, 60);
-    smooth();
-  });
-
-  it('does not stop a message that is already over', () => {
-    const tone = make();
-    tone.plays(keyed('e', 100), () => {});
-    const { stop } = voices[1];
-    timers[0]();
-    now = 0.5;
+    const ends = vi.fn();
+    tone.plays([100, 100, 300], ends);
+    expect(timers.map(timer => timer.ms)).toEqual([580]);
     tone.stops();
-    expect(voices[1].stop).toBe(stop);
+    expect(timers).toEqual([]);
+    tone.plays([100], ends);
+    tone.plays([200], ends);
+    expect(timers.map(timer => timer.ms)).toEqual([280]);
+    timers[0].run();
+    expect(ends).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 // The rules of the learning game: the words, the questions and the points.
 import { describe, expect, it } from 'vitest';
-import * as Morse from '../src/domain/Morse.res.mjs';
+import * as Alphabet from '../src/domain/Alphabet.res.mjs';
 import * as Progress from '../src/domain/Progress.res.mjs';
 import * as Rounds from '../src/domain/Rounds.res.mjs';
 import * as Words from '../src/domain/Words.res.mjs';
@@ -18,7 +18,7 @@ describe('The words', () => {
     for (const level of levels) {
       expect(new Set(level).size).toBe(level.length);
       expect(level.length).toBeGreaterThanOrEqual(4);
-      for (const letter of level.join('').replaceAll(' ', '')) expect(Morse.sign(letter), letter).not.toBe('');
+      for (const letter of level.join('').replaceAll(' ', '')) expect(Alphabet.sign(letter), letter).not.toBe('');
     }
     expect(levels[0].every(word => word.length === 2)).toBe(true);
     expect(levels[1].every(word => word.length === 3)).toBe(true);

@@ -1,0 +1,67 @@
+# The classes of morse, for the stories of the new gate. README.md says how
+# to read them. Domain and Membership are classes of radif.
+
+app: morse
+
+classes:
+  # A seat in a group of morse always asks the "yes" of the person. Each person
+  # enters the Domain at append, and makes a group there with their friends.
+  Group: {is: Group, asks: true, signals: true, make: [append]}
+
+  # A Dialogue is private to its two persons: the field `persons` gives each
+  # of them a seat, and nobody has admin. Each person with a seat in the Domain
+  # makes one.
+  Dialogue:
+    in: Domain
+    bar: none
+    signals: true
+    asks: true
+    fields:
+      persons: {kind: "[Author]", required: true, once: true, grant: append}
+    make: [seat]
+    identity: [place, persons]
+    rules:
+      - title: A Dialogue has two persons
+        then: persons count 2
+      - title: Only one of its two persons starts a Dialogue
+        on: [persons]
+        then: writer is persons
+
+  # Its author writes a Message one time. A drawing is a Message with no marks:
+  # a pen file with its preview, or the PNG of a drawing sent before. Nobody
+  # changes the file.
+  Message:
+    fields:
+      alphabet: {kind: Text, required: true, once: true}
+      marks: {kind: Custom, required: true, once: true}
+      drawing: {kind: Bytes, once: true}
+    write: [author]
+    remove: [author, admin]
+    indexes: [[place, updated]]
+
+  # One Score for each person and language in a group. The ranking of the group reads them.
+  Score:
+    in: Group
+    fields:
+      language: {kind: Text, required: true, once: true}
+      level: Number
+      points: Number
+    write: [author]
+    identity: [place, author, language]
+    indexes: [[place]]
+
+  # What a person learned in one language, in their home. The four texts are the
+  # ones that a device keeps. Two devices of a person make one row.
+  Progress:
+    in: Personal
+    fields:
+      language: {kind: Text, required: true, once: true}
+      level: Number
+      round: Number
+      points: Number
+      length: Number
+      times: Text
+      scores: Text
+      known: Text
+      letters: Text
+    identity: [place, language]

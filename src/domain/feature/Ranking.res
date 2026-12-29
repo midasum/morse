@@ -21,6 +21,10 @@ let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
     )
   }
 
+  // What the device wrote. The store shows a write a little later, and the same
+  // score does not go two times.
+  let written = Dict.make()
+
   // Between two rounds only: a round gives points at each answer.
   observe(() => {
     let {level, points} = learning.progress
@@ -28,9 +32,14 @@ let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
     if points > 0 && learning.rests {
       let late =
         chat.talks->Array.filter(talk =>
-          talk.group && score(talk.id, rows.me, language) != Some((level, points))
+          talk.group &&
+          score(talk.id, rows.me, language) != Some((level, points)) &&
+          written->Dict.get(Row.scoreId(talk.id, rows.me, language)) != Some((level, points))
         )
       if late != [] {
+        late->Array.forEach(talk =>
+          written->Dict.set(Row.scoreId(talk.id, rows.me, language), (level, points))
+        )
         rows.writes(
           late->Array.map((talk): Row.t => Score({
             id: Row.scoreId(talk.id, rows.me, language),

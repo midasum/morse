@@ -10,4 +10,6 @@ type t = {
   sounds: (int, float, int) => unit,
   /** Stop the message that plays. Its function is not called. */
   stops: unit => unit,
+  /** The volume of all the sounds, from 0 to 1. */
+  volume: float => unit,
 }

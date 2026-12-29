@@ -161,7 +161,7 @@ let make = (~clock: Clock.t, ~tone: Tone.t, ~random: unit => float, ~shelf: Shel
         ? []
         : Words.levels(state.language)[level - 1]
           ->Option.getOr([])
-          ->Array.flatMap(Morse.words)
+          ->Array.flatMap(Alphabet.words)
           ->Array.filter(Grid.fits)
           ->Set.fromArray
           ->Set.values

@@ -10,8 +10,12 @@ type message = {
   name: string,
   mine: bool,
   marks: array<int>,
+  /** A drawing has no marks: this names its image, for `sees`. */
+  drawing: option<JSON.t>,
   /** The gate does not have it yet. */
   waits: bool,
+  /** Another person wrote it, and the person did not listen to it yet. */
+  unheard: bool,
 }
 
 type talk = {
@@ -24,30 +28,46 @@ type talk = {
   messages: array<message>,
   /** The messages that others key now. */
   lives: array<message>,
-  /** Another person of the place is connected. */
+  /** Another person has the place open too. It is known in the open place only. */
   live: bool,
+  /** It has a message that the person did not listen to. */
   unread: bool,
 }
 
 type t = {
   talks: array<talk>,
-  /** The persons of my dialogs and my groups, by name. */
+  /** The persons who can start a dialog with me, by name. */
   people: array<person>,
-  /** The person of a link. None: not me, and not a person that the gate knows. */
-  invited: string => option<person>,
   talk: string => option<talk>,
   /** Start a dialog with one person, or a group when there is a title. The
    answer is its id. */
-  starts: (array<string>, string) => string,
+  starts: (array<string>, string) => option<string>,
   adds: (string, array<string>) => unit,
-  /** The dialog is on the screen: its live messages sound, and it is read. */
+  /** The dialog is on the screen: its live messages sound. */
   opens: string => unit,
+  /** The person listens to a message: its place and its id. */
+  listens: (string, string) => unit,
   closes: unit => unit,
   /** A message that ends: its place, its id and its marks. */
   says: (string, string, array<int>) => unit,
   /** The marks of a message that the person keys now. */
   signals: (string, string, array<int>) => unit,
-  mints: unit => string,
+  /** A new id, for a message in this place. */
+  mints: string => string,
+  /** A drawing goes, as a message, in this place. False: the device cannot keep
+   it, and it does not go. */
+  draws: (string, Store.image) => promise<bool>,
+  /** The image of a drawing. */
+  sees: JSON.t => promise<option<Store.image>>,
+}
+
+type said = {
+  order: float,
+  at: float,
+  id: string,
+  author: string,
+  marks: array<int>,
+  drawing: option<JSON.t>,
 }
 
 type heard = {place: string, id: string, author: string, marks: array<int>}
@@ -55,30 +75,39 @@ type heard = {place: string, id: string, author: string, marks: array<int>}
 type state = {
   mutable opened: option<string>,
   mutable heard: array<heard>,
-  /** The order of the last message that the person read, by place. */
-  seen: dict<int>,
+  /** The person listened to each message up to this order, by place. */
+  seen: dict<float>,
+  /** The messages after it that they listened to, by place. */
+  listened: dict<array<string>>,
 }
 
 /** A live message that gets no mark for this time goes away, in ms. */
 let forgets = 10000
 
-let make = (
-  ~rows: Store.t,
-  ~clock: Clock.t,
-  ~tone: Tone.t,
-  ~shelf: Shelf.t,
-  ~mints: unit => string,
-): t => {
+let make = (~rows: Store.t, ~clock: Clock.t, ~tone: Tone.t, ~shelf: Shelf.t): t => {
   let {me} = rows
-  let state = tilia({opened: None, heard: [], seen: Dict.make()})
+  let state = tilia({opened: None, heard: [], seen: Dict.make(), listened: Dict.make()})
   let hearings: Map.t<string, Hearing.t> = Map.make()
   let ends: Map.t<string, unit => unit> = Map.make()
+  // How many marks of a live message sounded here.
+  let sounded: Map.t<string, int> = Map.make()
 
   let key = place => `seen ${me} ${place}`
   let seen = place =>
     switch state.seen->Dict.get(place) {
     | Some(order) => order
-    | None => shelf.reads(key(place))->Option.flatMap(text => Int.fromString(text))->Option.getOr(0)
+    | None =>
+      shelf.reads(key(place))->Option.flatMap(text => Float.fromString(text))->Option.getOr(0.)
+    }
+
+  let listenedKey = place => `heard ${me} ${place}`
+  let listened = place =>
+    switch state.listened->Dict.get(place) {
+    | Some(ids) => ids
+    | None =>
+      shelf.reads(listenedKey(place))
+      ->Option.mapOr([], text => text->String.split(" "))
+      ->Array.filter(id => id != "")
     }
 
   let name = id => rows.name(id)->Option.getOr("?")
@@ -95,22 +124,23 @@ let make = (
     rows.place(place)
     ->Array.filterMap(row =>
       switch row {
-      | Message({id, author, marks, at, order}) => Some((order, at, id, author, marks))
+      | Message({id, author, marks, ?drawing, at, order}) =>
+        Some({order, at, id, author, marks, drawing})
       | _ => None
       }
     )
     // The order of the gate is the same for all. A message that waits is last.
-    ->Array.toSorted(((a, atA, _, _, _), (b, atB, _, _, _)) =>
-      switch (a, b) {
-      | (0, 0) => atA -. atB
-      | (0, _) => 1.
-      | (_, 0) => -1.
-      | _ => Int.compare(a, b)
+    // The messages of one push have one time, and then the id says the order.
+    ->Array.toSorted((a, b) =>
+      switch (a.order, b.order) {
+      | (0., 0.) => a.at -. b.at
+      | (0., _) => 1.
+      | (_, 0.) => -1.
+      | (x, y) => x == y ? String.compare(a.id, b.id) : Float.compare(x, y)
       }
     )
 
-  let last = place =>
-    ordered(place)->Array.reduce(0, (last, (order, _, _, _, _)) => Math.Int.max(last, order))
+  let last = place => ordered(place)->Array.reduce(0., (last, {order}) => Math.max(last, order))
 
   let talk = (id): option<talk> =>
     rows.place(id)
@@ -123,15 +153,17 @@ let make = (
     ->Option.map(((group, title, author)) => {
       let members = members(id)
       let others = members->Array.filter(member => member != me)
-      let messages = ordered(id)->Array.map(((order, _, id, author, marks)) => {
+      let (read, listened) = (seen(id), listened(id))
+      let messages = ordered(id)->Array.map(({order, id, author, marks, drawing}) => {
         id,
         author,
         name: name(author),
         mine: author == me,
         marks,
-        waits: order == 0,
+        drawing,
+        waits: order == 0.,
+        unheard: author != me && order > read && !(listened->Array.includes(id)),
       })
-      let read = seen(id)
       {
         id,
         group,
@@ -149,21 +181,42 @@ let make = (
           name: name(heard.author),
           mine: false,
           marks: heard.marks,
+          drawing: None,
           waits: false,
+          unheard: false,
         }),
         live: rows.present(id)->Array.some(other => other != me),
-        unread: ordered(id)->Array.some(((order, _, _, author, _)) => author != me && order > read),
+        unread: messages->Array.some(message => message.unheard),
       }
     })
 
-  let sees = () =>
-    state.opened->Option.forEach(place => {
-      let last = last(place)
-      if last > seen(place) {
-        shelf.keeps(key(place), last->Int.toString)
-        state.seen->Dict.set(place, last)
-      }
-    })
+  let listens = (place, id) => {
+    let ids = listened(place)
+    if !(ids->Array.includes(id)) {
+      let ids = [...ids, id]
+      // The order goes up to the first message that waits for the person, so the
+      // list of the ids stays short.
+      let read = seen(place)
+      let news = ordered(place)->Array.filter(({order}) => order > read)
+      let isNew = ({id, author}: said) => author != me && !(ids->Array.includes(id))
+      let first = news->Array.findIndex(isNew)
+      let done = first == -1 ? news : news->Array.slice(~start=0, ~end=first)
+      // Two messages of one push have one order: the two must be done.
+      let limit = news[first]->Option.mapOr(infinity, ({order}) => order)
+      let upTo =
+        done->Array.reduce(read, (upTo, {order}) => order < limit ? Math.max(upTo, order) : upTo)
+      let left =
+        news->Array.filterMap(({order, id}) =>
+          order > upTo && ids->Array.includes(id) ? Some(id) : None
+        )
+      shelf.keeps(key(place), upTo->Float.toString)
+      shelf.keeps(listenedKey(place), left->Array.join(" "))
+      batch(() => {
+        state.seen->Dict.set(place, upTo)
+        state.listened->Dict.set(place, left)
+      })
+    }
+  }
 
   let drops = id => {
     ends->Map.get(id)->Option.forEach(stops => stops())
@@ -196,69 +249,84 @@ let make = (
             let (after, hearing) = Hearing.next(hearing, clock.now(), silence, length)
             hearings->Map.set(id, hearing)
             tone.sounds(voice, after, length)
+            sounded->Map.set(id, sounded->Map.get(id)->Option.getOr(0) + 1)
           }
         )
       }
     }
   })
 
-  // A message that comes in the open dialog is read.
-  observe(sees)->ignore
+  // A live message that sounded whole needs no second time.
+  observe(() =>
+    state.opened->Option.forEach(place =>
+      ordered(place)->Array.forEach(
+        ({order, id, author, marks}) =>
+          if (
+            author != me &&
+            order > 0. &&
+            sounded->Map.get(id) == Some((marks->Array.length + 1) / 2)
+          ) {
+            sounded->Map.delete(id)->ignore
+            listens(place, id)
+          },
+      )
+    )
+  )->ignore
 
-  let seat = (place, member): Row.t => Seat({
-    id: Row.seatId(place, member),
-    place,
-    member,
-    author: me,
-  })
+  let leaves = ref(() => ())
+  let closes = () => {
+    leaves.contents()
+    leaves := (() => ())
+    state.opened = None
+  }
 
   carve(({derived}) => {
     talks: derived(_ =>
       rows.places()
       ->Array.filterMap(talk)
-      ->Array.toSorted((a, b) => Int.compare(last(b.id), last(a.id)))
+      ->Array.toSorted((a, b) => Float.compare(last(b.id), last(a.id)))
     ),
     people: derived(_ =>
-      rows.places()
-      ->Array.flatMap(members)
-      ->Set.fromArray
-      ->Set.values
-      ->Iterator.toArray
-      ->Array.filter(id => id != me)
+      rows.contacts()
       ->Array.map((id): person => {id, name: name(id)})
       ->Array.toSorted((a, b) => String.localeCompare(a.name, b.name))
     ),
-    invited: derived(_ =>
-      id => id == me ? None : rows.name(id)->Option.map((name): person => {id, name})
-    ),
     talk: derived(_ => talk),
-    starts: (others, title) => {
-      let group = title != ""
-      let id = group ? `group:${mints()}` : Row.dialogId(me, others[0]->Option.getOr(me))
-
-      // The gate has the place before its seats.
-      if !(rows.places()->Array.includes(id)) {
-        rows.writes(
-          [
-            Row.Dialogue({id, group, title, author: me}),
-            seat(id, me),
-            ...others->Array.map(other => seat(id, other)),
-          ],
-        )
-      }
-      id
-    },
-    adds: (place, others) => rows.writes(others->Array.map(other => seat(place, other))),
+    starts: rows.starts,
+    adds: rows.adds,
     opens: place => {
+      closes()
       state.opened = Some(place)
-      sees()
+      leaves := rows.enters(place)
     },
-    closes: () => state.opened = None,
+    closes,
+    listens,
     says: (place, id, marks) =>
       rows.writes([
-        Row.Message({id, place, author: me, alphabet: "latin", marks, at: clock.now(), order: 0}),
+        Row.Message({id, place, author: me, alphabet: "latin", marks, at: clock.now(), order: 0.}),
       ]),
     signals: (place, id, marks) => rows.signal(place, id, marks),
-    mints,
+    mints: rows.mints,
+    draws: async (place, image) => {
+      let id = rows.mints(place)
+      switch await rows.files(id, image) {
+      | None => false
+      | Some(drawing) =>
+        rows.writes([
+          Row.Message({
+            id,
+            place,
+            author: me,
+            alphabet: "latin",
+            marks: [],
+            drawing,
+            at: clock.now(),
+            order: 0.,
+          }),
+        ])
+        true
+      }
+    },
+    sees: rows.opens,
   })
 }

@@ -9,8 +9,8 @@ let place = letter => places->Array.findIndex(group => group->String.includes(le
 /** The different letters of some words. */
 let letters = words =>
   words
-  ->Array.flatMap(word => Morse.letters(word))
-  ->Array.filter(letter => Morse.sign(letter) != "")
+  ->Array.flatMap(word => Alphabet.letters(word))
+  ->Array.filter(letter => Alphabet.sign(letter) != "")
   ->Set.fromArray
   ->Set.values
   ->Iterator.toArray
@@ -53,7 +53,7 @@ let fits = word => {
 /** The letters of a word, with `extra` letters that are not in it. */
 let around = (word, letters, ~extra, random) =>
   Array.fromInitializer(~length=extra, i => i)->Array.reduce(
-    Morse.letters(word)->Set.fromArray->Set.values->Iterator.toArray,
+    Alphabet.letters(word)->Set.fromArray->Set.values->Iterator.toArray,
     (grid, _) =>
       switch one(free(grid, letters), random) {
       | Some(letter) => Array.concat(grid, [letter])

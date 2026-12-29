@@ -61,7 +61,7 @@ module Levels = {
         )
         ->React.array}
       </main>
-      {Live.chats ? <Tabs on="learn" /> : React.null}
+      <Tabs on="learn" />
     </>
   })
 }
@@ -245,7 +245,7 @@ let told = (play: Play.t) =>
   | _ => None
   }
 
-let signs = text => Morse.words(text)->Array.map(word => Morse.letters(word)->Array.map(Morse.sign))
+let signs = text => Alphabet.words(text)->Array.map(word => Alphabet.letters(word)->Array.map(Alphabet.sign))
 
 /** The words of the level with their signs, before a round. A touch plays one. */
 module Meeting = {

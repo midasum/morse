@@ -14,7 +14,7 @@ exact rhythm. The app also works with no network.
 | Row | Place | Who reads | Who writes |
 | --- | ----- | --------- | ---------- |
 | Dialogue | A place, with the bar `none` | Its seats | Its admin |
-| Message: `author`, `alphabet`, `marks` | Its Dialogue | The seats of the Dialogue | Its author, one time: it never changes |
+| Message: `author`, `alphabet`, `marks`, `drawing` (a PNG file, with no marks) | Its Dialogue | The seats of the Dialogue | Its author, one time: it never changes |
 | Score: `author`, `language`, `level`, `points` | Each group of the person | The seats of the group | Its author |
 | Progress: `language`, `level`, `round`, `points`, `times`, `scores`, `length`, `known`, `letters`, `revision` | The Home of the person | The person | The person |
 

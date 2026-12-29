@@ -55,7 +55,7 @@ module Heat = {
 module Burst = {
   @react.component
   let make = (~text) => {
-    let marks = Morse.letters(text)->Array.flatMap(letter => Morse.marks(Morse.sign(letter)))
+    let marks = Alphabet.letters(text)->Array.flatMap(letter => Alphabet.marks(Alphabet.sign(letter)))
     <span ariaHidden=true className="burst pointer-events-none absolute inset-0 z-10">
       <span
         className="grows absolute inset-0 flex items-center justify-center font-title text-4xl leading-none font-semibold text-good uppercase"
@@ -70,7 +70,7 @@ module Burst = {
         >
           <span
             className={"flies block h-2 rounded-full bg-good " ++ (
-              marks[mod(k, marks->Array.length)] == Some(Morse.Dash) ? "w-6" : "w-2"
+              marks[mod(k, marks->Array.length)] == Some(Alphabet.Dash) ? "w-6" : "w-2"
             )}
           />
         </span>
@@ -83,9 +83,9 @@ module Burst = {
 module Fills = {
   @react.component
   let make = (~word) => {
-    let timing = Morse.timing(word, Letters.unit)
+    let timing = Alphabet.timing(word, Letters.unit)
     let begins = i => timing->Array.slice(~start=0, ~end=i)->Array.reduce(30, (sum, ms) => sum + ms)
-    let letters = Morse.letters(word)->Array.map(letter => Morse.marks(Morse.sign(letter)))
+    let letters = Alphabet.letters(word)->Array.map(letter => Alphabet.marks(Alphabet.sign(letter)))
     let before = j =>
       letters
       ->Array.slice(~start=0, ~end=j)
@@ -108,7 +108,7 @@ module Fills = {
             <span
               key={i->Int.toString}
               className="overflow-hidden rounded-full bg-faint"
-              style={{height: px(unit), width: px(mark == Morse.Dash ? unit * 3 : unit)}}
+              style={{height: px(unit), width: px(mark == Alphabet.Dash ? unit * 3 : unit)}}
             >
               <span
                 className="fills block size-full rounded-full bg-live"
@@ -137,7 +137,7 @@ module Spelling = {
         long ? "gap-2 text-4xl" : "gap-4 text-7xl"
       )}
     >
-      {Morse.letters(game.word)
+      {Alphabet.letters(game.word)
       ->Array.mapWithIndex((letter, i) =>
         i < game.done
           ? <span key={`${i->Int.toString} found`} className="tells text-good">

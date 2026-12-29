@@ -65,7 +65,7 @@ let points = (~signs, rhythm) => (signs ? 5 : 10) + rhythm
 /** The rhythm, from 0 to 5: how near the marks are to a dot and to 3 dots, at
  the speed of the person. */
 let rhythm = (word, marks) => {
-  let exact = Morse.timing(word, 1)->Hand.downs
+  let exact = Alphabet.timing(word, 1)->Hand.downs
   let units =
     marks
     ->Hand.downs

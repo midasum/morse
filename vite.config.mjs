@@ -1,15 +1,17 @@
 import tailwindcss from "@tailwindcss/vite";
-import { fileURLToPath } from "node:url";
+import { tiliaQuery } from "@tilia/query/vite";
 import { defineConfig } from "vite";
-import { fakeRadif } from "./src/fake/serve.mjs";
 
 // maia serves the app at /serve/<project>/ and gives that path in MAIA_BASE.
 const base = process.env.MAIA_BASE ?? "/";
-const data = new URL(process.env.RADIF_FILE ?? ".data/radif.json", import.meta.url);
 
 export default defineConfig({
   base,
-  plugins: [tailwindcss(), fakeRadif({ base, file: fileURLToPath(data) })],
+  plugins: [
+    tailwindcss(),
+    // One store in a worker for all the tabs, and a service worker for the files.
+    tiliaQuery({ setup: "./src/service/Setup.res.mjs", name: "morse", pwa: true }),
+  ],
   server: {
     // maia gives HOST in a container: its published port reaches no loopback.
     host: process.env.HOST ?? "127.0.0.1",

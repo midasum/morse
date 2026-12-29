@@ -108,11 +108,13 @@ module Looks = {
 }
 
 @react.component
-let make = () => <>
+let make = TiliaReact.leaf(() => <>
   <header className="mx-3 flex h-20 shrink-0 items-center gap-2">
     <Back onClick=back />
     <h1 className="font-title text-2xl font-semibold">
-      {React.string(Live.chats ? Live.shelf.reads("name")->Option.getOr("") : "Settings")}
+      {React.string(Live.session.value
+        ->Option.flatMap(({data: {rows}}) => rows.name(rows.me))
+        ->Option.getOr("Settings"))}
     </h1>
   </header>
   <main className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-4 pb-8 before:mt-auto">
@@ -128,7 +130,7 @@ let make = () => <>
         ->Array.find(((_, name)) => name == label)
         ->Option.forEach(((language, _)) => Live.learning.speaks(language))}
     />
-    {Live.chats
+    {Live.session.value != None
       ? <>
           <Choice
             title="A message ends"
@@ -154,10 +156,10 @@ let make = () => <>
               ("with a button", ""),
             ]
           />
-          <button onClick={_ => Live.leaves()} className="h-14 shrink-0 text-lg text-muted">
-            {React.string("I am another person")}
+          <button onClick={_ => Live.leaves()->ignore} className="h-14 shrink-0 text-lg text-muted">
+            {React.string("Sign out")}
           </button>
         </>
       : React.null}
   </main>
-</>
+</>)

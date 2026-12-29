@@ -4,3 +4,5 @@ lib/
 *.res.mjs
 .DS_Store
 .data/
+# The packages that are not on npm: radif and epure.
+/vendor/

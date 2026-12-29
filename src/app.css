@@ -4,6 +4,8 @@
 @import "@fontsource/jetbrains-mono/latin-600.css";
 @import "@fontsource/jost/400.css";
 @import "@fontsource/jost/600.css";
+/* The surface where a finger draws. */
+@import "@epure/pen/src/view/pen.css";
 
 /* Git ignores the compiled files, so Tailwind reads the ReScript sources. */
 @source "./**/*.res";
@@ -23,6 +25,8 @@
   --color-*: initial;
   /* A field, or the chosen line of a list. */
   --color-card: var(--card);
+  /* The plain color of the page: the paper of a drawing. */
+  --color-gap: var(--gap);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-soft: var(--soft);
@@ -205,10 +209,13 @@ body {
 
 /* The whole screen of a telephone or a tablet that stands. Fixed, with no dvh:
    an app on the home screen of Android can count its system bars in dvh, and the
-   bottom of the screen goes away. */
+   bottom of the screen goes away. With a keyboard, Keyboard.res gives the part
+   that stays free. */
 .phone {
   position: fixed;
-  inset: 0;
+  inset: var(--free-top, 0) 0 auto;
+  height: var(--free-height, 100%);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -229,6 +236,45 @@ body {
 /* The place to key: the browser takes no gesture there. */
 .key {
   touch-action: none;
+}
+
+/* A line with its point, large enough for a finger. --part is the part before
+   the point. */
+.slider {
+  appearance: none;
+  height: 3rem;
+  margin: 0;
+  background: none;
+  touch-action: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 1rem;
+  background: linear-gradient(to right, var(--live) var(--part), var(--soft) var(--part));
+}
+
+.slider::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 1rem;
+  background: linear-gradient(to right, var(--live) var(--part), var(--soft) var(--part));
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  margin-top: -0.625rem;
+  border-radius: 50%;
+  background: var(--live);
+}
+
+.slider::-moz-range-thumb {
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--live);
 }
 
 button:active {
@@ -377,4 +423,13 @@ button:active {
     animation: none;
     box-shadow: 0 0 0 8px var(--gap), 0 0 0 12px var(--live);
   }
+}
+
+/* The tokens that the pen asks of its host. */
+.scribble {
+  --bg: var(--card);
+  --panel: var(--card);
+  --line: var(--soft);
+  --border: var(--soft);
+  --mono: var(--title);
 }

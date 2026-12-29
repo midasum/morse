@@ -1,10 +1,8 @@
----
-title: Croquis of the morse chat
-tags: anna
-order: 1
----
+# Croquis of the morse chat
 
 Mode: croquis. Anna said on 2026-12-18 to build it on @tilia/query, with a fake radif until the API settles.
+
+Done on 2026-12-24. Since then, the real radif replaced the fake one (`src/fake/` is gone) and the app has no service worker. Step 9 is the card "The interface in French, English and German".
 
 **Intention**
 
@@ -152,15 +150,15 @@ Proposed, except where a line says "Settled". The open notes can change them.
 - The words are data, one file for each language, with the level of each word.
 - The decoder, the timing, the rounds and the points are pure functions, with tests.
 
-**Steps**
+## Plan
 
-1. [x] Anna answers the notes
-2. [x] Static sketches: learning first, then chat, then ranking (`src/sketch/`)
-3. [x] Anna reviews the sketches on the phone
-4. [x] Tests from the fixture, red first
-5. [x] Key, decoder and sound. To try on a phone: the sound on iOS, and the feel of the key.
-6. [x] The learning game, on this device: `src/domain/feature/Learning.res`, the words in `src/domain/Words.res`. The choice of the language is the language to learn.
-7. [x] Fake radif (`src/fake/`), dialogs and groups, live between two devices, with no network too. To try on two phones.
-8. [x] Ranking, from the points of the game
-9. [ ] The interface in French, English and German: its texts are in English now
-10. [x] List of findings for serving.md: `docs/radif-needs.md`
+- [x] Anna answers the notes
+- [x] Static sketches: learning first, then chat, then ranking (`src/sketch/`)
+- [x] Anna reviews the sketches on the phone
+- [x] Tests from the fixture, red first
+- [x] Key, decoder and sound. To try on a phone: the sound on iOS, and the feel of the key.
+- [x] The learning game, on this device: `src/domain/feature/Learning.res`, the words in `src/domain/Words.res`. The choice of the language is the language to learn.
+- [x] Fake radif (`src/fake/`), dialogs and groups, live between two devices, with no network too. To try on two phones.
+- [x] Ranking, from the points of the game
+- [x] The interface in French, English and German: moved to its own card
+- [x] List of findings for serving.md: `docs/radif-needs.md`

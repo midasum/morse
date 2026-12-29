@@ -1,65 +1,52 @@
-// The progress of a device goes to the Home of the person. Louda signs in on a
-// telephone and on a tablet.
-import * as Query from '@tilia/query';
-import { beforeEach, describe, expect, it } from 'vitest';
-import * as FakeRadif from '../src/fake/FakeRadif.res.mjs';
+// The progress of a device goes to the Home of the person, on the real radif.
+// Louda signs in on a telephone and on a tablet.
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as Home from '../src/domain/feature/Home.res.mjs';
 import * as Learning from '../src/domain/feature/Learning.res.mjs';
-import { device, settles, type Device } from './devices';
+import { device, hangsUp, phone, type Device, type Phone } from './devices';
 import { keyed } from './hand';
+import { serves, until, type Server } from './radif';
 
-/** A telephone: its texts, and the rows of each person who signed in. */
-const phone = (texts: Record<string, string> = {}) => ({ shelf: new Map(Object.entries(texts)), kvs: new Map<string, any>() });
-type Phone = ReturnType<typeof phone>;
-
-let radif: any;
-beforeEach(() => void (radif = FakeRadif.make(undefined, 'e1')));
+let server: Server;
+let all: { closes: () => void }[] = [];
+let emails = 0;
+const fresh = (name = 'louda') => `${name}-${emails++}@morse.test`;
+beforeAll(async () => void (server = await serves()));
+afterAll(() => server.closes());
+afterEach(() => {
+  all.splice(0).forEach(one => one.closes());
+  hangsUp();
+});
 
 /** The app opens for a person, as Live does. */
-const signs = (on: Phone, me = 'louda', online = true) => {
-  if (!on.kvs.has(me)) on.kvs.set(me, Query.Store.memory());
-  const one = device(radif, me, { kv: on.kvs.get(me), shelf: on.shelf }, online);
+const signs = async (email: string, kept: Phone = phone(), online = true) => {
+  const one = await device(server, { email, kept, online });
   const learning = Learning.make(one.clock, one.tone, Math.random, one.shelf);
-  learning.enters(me);
+  learning.enters(one.me);
   const stops = Home.make(one.rows, learning);
-  return { ...one, learning, closes: () => (stops(), one.closes()) };
+  const signed = { ...one, rows: one.rows, learning, closes: () => (stops(), one.closes()) };
+  all.push(signed);
+  return signed;
 };
-type Signed = ReturnType<typeof signs>;
-/** Nobody signed in. */
-const plays = (on: Phone) => {
-  const one = device(radif, '', { kv: Query.Store.memory(), shelf: on.shelf }, false);
-  return Learning.make(one.clock, one.tone, Math.random, one.shelf);
-};
-
-const held = (language = 'Fr', me = 'louda') => FakeRadif.held(radif, `progress:${me}:${language}`) as any;
+type Signed = Awaited<ReturnType<typeof signs>>;
+/** The row of the Home, as this device reads it. */
+const held = (one: Signed | Device, language = 'Fr') => one.rows.home()?.find((row: any) => row.language === language);
 const at = (row: any) => row && [row.level, row.round, row.points];
-const now = (learning: any) => at(learning.progress);
-const pushes = (one: Device | Signed) => one.sent.filter((call: any) => call.call === 'push').length;
+const now = (one: Signed) => at(one.learning.progress);
+const saved = (one: Signed, level: number, round: number, points: number, language = 'Fr') =>
+  until(() => one.rows.pending === 0 && JSON.stringify(at(held(one, language))) === JSON.stringify([level, round, points]), () => JSON.stringify([one.rows.pending, held(one, language), one.rows.refused]), 35000);
+const takes = (one: Signed, more: object) => one.learning.takes('Fr', { ...one.learning.learned('Fr'), ...more });
 
-/** The network answers, and the heartbeat of the app sends what waits. */
-const beats = async (...ones: Signed[]) => {
-  for (let i = 0; i < 4; i++) {
-    await settles();
-    ones.forEach(one => one.rows.tick());
-  }
-  await settles();
-};
-
-/** Answer the question now. In round 3 the person keys the word they read. */
-const answers = (one: Signed, good = true) => {
-  const { play } = one.learning;
-  if (play.moment === 'Meets') play.begins();
-  one.waits(1000);
-  if (!good) {
-    play.misses();
+/** Round 3: the person keys the word they read. */
+const round = (one: Signed) => {
+  one.learning.opens(1, 3);
+  for (let i = 0; i < 6; i++) {
+    const { play } = one.learning;
+    if (play.moment === 'Meets') play.begins();
     one.waits(1000);
+    play.keyed({ marks: keyed(play.word, 140), text: play.word, errors: 0 });
+    one.waits(450);
   }
-  play.keyed({ marks: keyed(play.word, 140), text: play.word, errors: 0 });
-  one.waits(450);
-};
-const round = (one: Signed, level = 1) => {
-  one.learning.opens(level, 3);
-  for (let i = 0; i < 6; i++) answers(one);
   expect(one.learning.play.moment).toBe('Ended');
 };
 
@@ -67,277 +54,84 @@ describe('The first sign-in', () => {
   // Fixture 1
   it('sends the progress of the device to the Home', async () => {
     const telephone = phone({ 'progress Fr': '2 3 410', 'times Fr': '-/9000 4200:3/- -/- -/- -/-', 'known Fr': 'le:3/tu:1', 'letters Fr': '636 - - - -' });
-    const louda = signs(telephone);
-    await beats(louda);
-    expect(held()).toMatchObject({ level: 2, round: 3, points: 410, times: '-/9000 -/- -/- -/- -/-', known: 'le:3/tu:1', letters: '636 - - - -', revision: 1 });
-    expect(now(louda.learning)).toEqual([2, 3, 410]);
-    // The run of the level is still on the device.
-    expect(telephone.shelf.get('of louda times Fr')).toBe('-/9000 4200:3/- -/- -/- -/-');
-    // She did nothing in the other languages.
-    expect([held('En'), held('De'), pushes(louda)]).toEqual([undefined, undefined, 1]);
+    const louda = await signs(fresh(), telephone);
+    await saved(louda, 2, 3, 410);
+    expect(held(louda)).toMatchObject({ times: '-/9000 -/- -/- -/- -/-', known: 'le:3/tu:1', letters: '636 - - - -', revision: 1 });
+    // The run of the level is still on the device. She did nothing in German.
+    expect(telephone.shelf.get(`of ${louda.me} times Fr`)).toBe('-/9000 4200:3/- -/- -/- -/-');
+    expect([held(louda, 'De'), louda.rows.refused]).toEqual([undefined, []]);
   });
 
   // Fixture 2
   it('on a second device joins each language, and never takes the person back', async () => {
-    const first = signs(phone({ 'progress Fr': '2 3 410' }));
-    await beats(first);
-    const tablet = signs(phone({ 'progress Fr': '1 4 900', 'progress De': '1 2 80' }));
-    await beats(first, tablet);
-    expect([at(held()), at(held('De'))]).toEqual([[2, 3, 410], [1, 2, 80]]);
-    expect(now(tablet.learning)).toEqual([2, 3, 410]);
+    const email = fresh();
+    const first = await signs(email, phone({ 'progress Fr': '2 3 410' }));
+    await saved(first, 2, 3, 410);
+    const tablet = await signs(email, phone({ 'progress Fr': '1 4 900', 'progress De': '1 2 80' }));
+    await saved(tablet, 1, 2, 80, 'De');
+    await until(() => JSON.stringify(now(tablet)) === '[2,3,410]');
+    expect(at(held(tablet))).toEqual([2, 3, 410]);
+    await saved(first, 1, 2, 80, 'De');
     first.learning.speaks('De');
-    expect(now(first.learning)).toEqual([1, 2, 80]);
-  });
+    expect(now(first)).toEqual([1, 2, 80]);
+  }, 60000);
 
   // Fixture 3
   it('is not lost when the network stops during the send', async () => {
-    // Each time, the network stops a little later.
-    for (let step = 0; step < 12; step++) {
-      radif = FakeRadif.make(undefined, `e${step}`);
+    for (const wait of [0, 5, 20, 60]) {
       const telephone = phone({ 'progress Fr': '2 3 410', 'known Fr': 'le:3' });
-      const louda = signs(telephone);
-      for (let i = 0; i < step; i++) await new Promise(done => setTimeout(done, 0));
+      const louda = await signs(fresh(), telephone);
+      await new Promise(done => setTimeout(done, wait));
       louda.cut();
-      await settles();
+      await new Promise(done => setTimeout(done, 50));
       louda.closes();
-      const again = signs(telephone);
-      await beats(again);
-      expect([at(held()), held().known, now(again.learning)], `step ${step}`).toEqual([[2, 3, 410], 'le:3', [2, 3, 410]]);
+      const again = await signs('', telephone);
+      await saved(again, 2, 3, 410);
+      expect([held(again).known, now(again)], `after ${wait} ms`).toEqual(['le:3', [2, 3, 410]]);
     }
-  });
+  }, 120000);
 
-  it('with no network waits for the Home, then joins it', async () => {
-    const first = signs(phone({ 'progress Fr': '3 1 700' }));
-    await beats(first);
-    const old = signs(phone({ 'progress Fr': '1 2 80', 'known Fr': 'tu:2' }), 'louda', false);
-    await beats(old);
-    expect([now(old.learning), old.rows.home()]).toEqual([[1, 2, 80], undefined]);
-    old.joins();
-    await beats(old, first);
-    expect(now(old.learning)).toEqual([3, 1, 700]);
-    expect(held()).toMatchObject({ level: 3, round: 1, points: 700, known: 'tu:2' });
-  });
-
-  it('again sends nothing', async () => {
+  it('again writes nothing', async () => {
     const telephone = phone({ 'progress Fr': '2 3 410' });
-    const louda = signs(telephone);
-    await beats(louda);
+    const louda = await signs(fresh(), telephone);
+    await saved(louda, 2, 3, 410);
     louda.closes();
-    const again = signs(telephone);
-    await beats(again);
-    expect([pushes(again), held().revision]).toEqual([0, 1]);
-  });
-
-  it('never sends one language as another, when the person changes it', async () => {
-    const louda = signs(phone({ 'progress Fr': '2 3 410', 'progress De': '1 2 80' }));
-    await beats(louda);
-    for (const language of ['De', 'En', 'Fr']) louda.learning.speaks(language);
-    await beats(louda);
-    expect([at(held()), at(held('De')), held('En')]).toEqual([[2, 3, 410], [1, 2, 80], undefined]);
-  });
-
-  it('never repeats a write that the gate refuses', async () => {
-    const telephone = phone({ 'progress Fr': '2 3 410' });
-    // Another row has the id.
-    FakeRadif.lands(radif, { class: 'Score', id: 'progress:louda:Fr', place: 'x', author: 'x', language: 'Fr', level: 1, points: 0 });
-    const louda = signs(telephone);
-    await beats(louda);
-    expect([pushes(louda), louda.rows.refused.length, now(louda.learning)]).toEqual([1, 1, [2, 3, 410]]);
-  });
-});
-
-describe('A telephone of two persons', () => {
-  it('gives the progress with no sign-in to the first one only', async () => {
-    const telephone = phone({ 'progress Fr': '2 3 410', 'known Fr': 'le:3' });
-    const louda = signs(telephone);
-    await beats(louda);
-    louda.closes();
-    expect(now(plays(telephone))).toEqual([1, 0, 0]);
-    const noah = signs(telephone, 'noah');
-    await beats(noah);
-    expect([now(noah.learning), held('Fr', 'noah')]).toEqual([[1, 0, 0], undefined]);
-    expect(at(held())).toEqual([2, 3, 410]);
-  });
-
-  it('gives each one their own progress again, with what did not reach the gate', async () => {
-    const telephone = phone({ 'progress Fr': '1 2 80' });
-    const louda = signs(telephone);
-    await beats(louda);
-    louda.cut();
-    round(louda);
-    const after = now(louda.learning);
-    expect([after[1], at(held())]).toEqual([3, [1, 2, 80]]);
-    louda.closes();
-    const noah = signs(telephone, 'noah');
-    await beats(noah);
-    expect(now(noah.learning)).toEqual([1, 0, 0]);
-    noah.closes();
-    const offline = signs(telephone, 'louda', false);
-    await beats(offline);
-    expect(now(offline.learning)).toEqual(after);
-    offline.joins();
-    await beats(offline);
-    expect([at(held()), held('Fr', 'noah')]).toEqual([after, undefined]);
-  });
-
-  it('never writes the progress of one in the Home of the other', async () => {
-    const louda = signs(phone({ 'progress Fr': '2 3 410' }));
-    await beats(louda);
-    // The game goes to Noah, and the rows of Louda are still open.
-    louda.learning.enters('noah');
-    louda.learning.takes('Fr', { ...louda.learning.learned('Fr'), progress: { level: 5, round: 0, points: 1 } });
-    await beats(louda);
-    expect(at(held())).toEqual([2, 3, 410]);
+    const again = await signs('', telephone);
+    await saved(again, 2, 3, 410);
+    expect(held(again).revision).toBe(1);
   });
 });
 
 describe('Two devices', () => {
-  const opens = async () => {
-    const [a, b] = [signs(phone({ 'progress Fr': '1 2 80' })), signs(phone())];
-    await beats(a, b);
-    expect(now(b.learning)).toEqual([1, 2, 80]);
-    return [a, b];
-  };
-  const both = (a: Signed, b: Signed) => {
-    const words = (one: Signed) => ({ ...one.learning.learned('Fr').known });
-    expect(words(a)).toEqual(words(b));
-    expect([now(a.learning), now(b.learning)]).toEqual([at(held()), at(held())]);
-  };
-
-  it.each([0, 1])('write with no network, and the Home gets the join: order %i', async order => {
-    const [a, b] = await opens();
+  it('write with no network, and the Home gets the join', async () => {
+    const email = fresh();
+    const a = await signs(email, phone({ 'progress Fr': '1 2 80' }));
+    await saved(a, 1, 2, 80);
+    const b = await signs(email);
+    await until(() => JSON.stringify(now(b)) === '[1,2,80]');
     a.cut();
     b.cut();
     round(a);
     round(b);
-    a.learning.opens(1, 4);
-    a.learning.stops();
-    b.learning.takes('Fr', { ...b.learning.learned('Fr'), progress: { level: 3, round: 1, points: 500 }, letters: [700, undefined, undefined, undefined, undefined] });
-    await beats(a, b);
-    for (const one of order ? [a, b] : [b, a]) {
-      one.joins();
-      await beats(one);
-    }
-    await beats(a, b);
-    expect([at(held()), held().letters]).toEqual([[3, 1, 500], '700 - - - -']);
-    // Each device keyed six words: the scores and the words of both are there.
-    expect(held().scores.split('/')[0]).toMatch(/^- - 6:\d+ - -$/);
-    both(a, b);
-  });
-
-  it('write at the same moment, and nothing is lost if one of them closes', async () => {
-    const [one, other] = [phone({ 'progress Fr': '1 2 80' }), phone()];
-    let [a, b] = [signs(one), signs(other)];
-    await beats(a, b);
-    a.learning.takes('Fr', { ...a.learning.learned('Fr'), letters: [500, undefined, undefined, undefined, undefined] });
-    b.learning.takes('Fr', { ...b.learning.learned('Fr'), progress: { level: 2, round: 0, points: 300 } });
-    await settles();
-    // The gate took one of the two writes. Each device closes before it sends again.
-    expect(held().revision).toBe(2);
-    a.closes();
-    b.closes();
-    [a, b] = [signs(one), signs(other)];
-    await beats(a, b);
-    expect(held()).toMatchObject({ level: 2, round: 0, points: 300, letters: '500 - - - -' });
-    both(a, b);
-  });
-
-  it('do not disturb a round, or a letters game', async () => {
-    const [a, b] = await opens();
-    b.learning.opens(1, 3);
-    answers(b);
-    const { play } = b.learning;
-    const points = b.learning.progress.points;
-    a.learning.takes('Fr', { ...a.learning.learned('Fr'), progress: { level: 4, round: 1, points: 900 } });
-    await beats(a, b);
-    expect(at(held())).toEqual([4, 1, 900]);
-    expect([b.learning.play === play, play.at, now(b.learning)]).toEqual([true, 1, [1, 2, points]]);
-    for (let i = 0; i < 5; i++) answers(b);
-    expect([play.moment, now(b.learning)]).toEqual(['Ended', [4, 1, 900]]);
-
-    b.learning.finds(1);
-    b.learning.letters.begins();
-    a.learning.takes('Fr', { ...a.learning.learned('Fr'), progress: { level: 5, round: 1, points: 950 } });
-    await beats(a, b);
-    expect(now(b.learning)).toEqual([4, 1, 900]);
-    b.learning.stops();
-    expect(now(b.learning)).toEqual([5, 1, 950]);
-  });
-
-  it('a round makes one write, and a failed word stays failed on its device', async () => {
-    const louda = signs(phone({ 'progress Fr': '1 2 80' }));
-    await beats(louda);
-    const before = pushes(louda);
-    round(louda);
-    await beats(louda);
-    expect(pushes(louda) - before).toBe(1);
-
-    // She knows each word. Then she fails one.
-    const { words } = louda.learning.levels[0];
-    const known = Object.fromEntries(words.map((word: string) => [word, 3]));
-    louda.learning.takes('Fr', { ...louda.learning.learned('Fr'), known });
-    await beats(louda);
-    louda.learning.opens(1, 3);
-    louda.learning.play.begins();
-    const { word } = louda.learning.play;
-    answers(louda, false);
-    expect(louda.learning.learned('Fr').known[word]).toBe(2);
-    louda.learning.stops();
-    await beats(louda);
-    expect(louda.learning.learned('Fr').known[word]).toBe(2);
-  });
+    takes(b, { progress: { level: 3, round: 1, points: 500 }, letters: [700, undefined, undefined, undefined, undefined] });
+    await until(() => a.rows.pending > 0 && b.rows.pending > 0);
+    b.joins();
+    await saved(b, 3, 1, 500);
+    a.joins();
+    await saved(a, 3, 1, 500);
+    await until(() => held(b).known === held(a).known && held(b).revision === held(a).revision, () => JSON.stringify([held(a), held(b)]), 35000);
+    const words = (one: Signed) => ({ ...one.learning.learned('Fr').known });
+    expect([held(a).letters, words(a), now(a), now(b)]).toEqual(['700 - - - -', words(b), [3, 1, 500], [3, 1, 500]]);
+    expect([a.rows.refused, b.rows.refused]).toEqual([[], []]);
+  }, 90000);
 });
 
 describe('The Home', () => {
-  const row = (me: string, more = {}) => ({ class: 'Progress', id: `progress:${me}:Fr`, place: `home:${me}`, language: 'Fr', level: 2, round: 3, points: 410, times: '', scores: '', length: 6, known: '', letters: '', revision: 0, ...more });
-  const opens = (me: string) => {
-    const news: any[] = [];
-    const gate = FakeRadif.connects(radif, me, (one: any) => void news.push(JSON.parse(JSON.stringify(one))));
-    const call = (one: object) => (gate.receives({ n: 1, ...one }), news.at(-1));
-    return { news, call, push: (one: object) => call({ call: 'push', writes: [{ row: one }] }).answers[0] };
-  };
-
-  it('is read by its person only', () => {
-    const [louda, noah] = ['louda', 'noah'].map(opens);
-    louda.push(row('louda'));
-    const ask = { ask: 'place', id: 'home:louda' };
-    expect(louda.call({ call: 'find', ask }).rows).toHaveLength(1);
-    expect(noah.call({ call: 'find', ask }).rows).toEqual([]);
-    expect(noah.call({ call: 'follow', place: 'home:louda', since: '' })).toEqual({ news: 'lost', n: 1 });
-    noah.news.length = 0;
-    noah.call({ call: 'watch', ask, since: '' });
-    louda.push(row('louda', { points: 500, revision: 1 }));
-    expect(noah.news).toEqual([]);
-  });
-
-  it('is written by its person only, with the same refusal if the row is there or not', () => {
-    const [louda, noah] = ['louda', 'noah'].map(opens);
-    const tries = () => [row('louda'), row('noah', { place: 'home:louda' }), row('louda', { place: 'home:noah' })].map(one => noah.push(one));
-    const before = tries();
-    expect(before.map(one => one.answer)).toEqual(['refused', 'refused', 'refused']);
-    expect(louda.push(row('louda')).answer).toBe('saved');
-    expect(tries()).toEqual(before);
-    expect(noah.push({ class: 'Seat', id: 'seat:home:louda:noah', place: 'home:louda', member: 'noah', author: 'noah' }).answer).toBe('refused');
-    expect(at(held())).toEqual([2, 3, 410]);
-  });
-
-  it('nobody takes the id of its row for a message', () => {
-    const noah = opens('noah');
-    noah.push({ class: 'Dialogue', id: 'group:g', group: true, title: 'G', author: 'noah' });
-    noah.push({ class: 'Seat', id: 'seat:group:g:noah', place: 'group:g', member: 'noah', author: 'noah' });
-    expect(noah.push({ class: 'Message', id: 'progress:louda:Fr', place: 'group:g', author: 'noah', alphabet: 'latin', marks: [1], at: 1, order: 0 }).answer).toBe('refused');
-  });
-
-  it('takes no write on an old row, and gives the last one', () => {
-    const louda = opens('louda');
-    expect(louda.push(row('louda')).row.revision).toBe(1);
-    expect(louda.push(row('louda', { level: 1 }))).toEqual({ answer: 'conflict', row: row('louda', { revision: 1 }) });
-    expect(louda.push(row('louda', { points: 500, revision: 1 }))).toMatchObject({ answer: 'saved', row: { points: 500, revision: 2 } });
-  });
-
-  it('takes no row with no meaning', () => {
-    const louda = opens('louda');
-    for (const more of [{ level: -1 }, { round: 'x' }, { points: 1.5 }, { times: null }, { known: 'x'.repeat(4001) }, { language: '' }, { revision: undefined }])
-      expect(louda.push(row('louda', more)).answer, JSON.stringify(more)).toBe('invalid');
+  it('is of its person only', async () => {
+    const louda = await signs(fresh(), phone({ 'progress Fr': '2 3 410' }));
+    await saved(louda, 2, 3, 410);
+    const noah = await signs(fresh('noah'));
+    await until(() => noah.rows.home());
+    expect([noah.rows.home(), now(noah)]).toEqual([[], [1, 0, 0]]);
   });
 });

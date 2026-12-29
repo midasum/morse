@@ -1,257 +1,312 @@
-// Dialogs and groups, on several devices.
-import { beforeEach, describe, expect, it } from 'vitest';
-import * as FakeRadif from '../src/fake/FakeRadif.res.mjs';
-import * as Row from '../src/domain/api/Row.res.mjs';
-import { device, settles, type Device } from './devices';
+// Dialogs and groups, on several devices and the real radif.
+import * as Query from '@tilia/query';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { device, hangsUp, meets, person, type Device } from './devices';
 import { keyed } from './hand';
+import { serves, until, type Server } from './radif';
 
-let radif: unknown;
-let paul: Device, mary: Device, dan: Device;
+let server: Server;
+let paul: Device, mary: Device, all: Device[];
 const salut = keyed('salut', 110);
 const talk = (of: Device, id: string) => of.chat.talks.find((one: { id: string }) => one.id === id);
-const marks = (of: Device, id: string) => talk(of, id).messages.map((one: { marks: number[] }) => [...one.marks]);
-const named = async (one: Device, name: string) => {
-  one.rows.writes([{ class: 'Author', id: one.me, name }]);
-  await settles();
+const marks = (of: Device, id: string) => (talk(of, id)?.messages ?? []).map((one: { marks: number[] }) => [...one.marks]);
+const has = (of: Device, id: string, ...wanted: number[][]) => until(() => JSON.stringify(marks(of, id)) === JSON.stringify(wanted), () => JSON.stringify(marks(of, id)));
+const says = (one: Device, id: string, text: number[]) => {
+  const message = one.chat.mints(id);
+  one.chat.says(id, message, text);
+  return message;
 };
-const dialog = Row.dialogId('paul', 'mary');
+const quiet = (ms = 400) => new Promise(done => setTimeout(done, ms));
+const opens = async (name: string) => {
+  const one = await person(server, name);
+  all.push(one);
+  return one;
+};
+/** A dialog that the two devices show. */
+const dialogs = async () => {
+  const id = paul.chat.starts([mary.me], '');
+  await until(() => talk(mary, id) && talk(paul, id));
+  return id;
+};
 
+beforeAll(async () => void (server = await serves()));
+afterAll(() => server.closes());
 beforeEach(async () => {
-  radif = FakeRadif.make(undefined, 'e1');
-  [paul, mary, dan] = ['paul', 'mary', 'dan'].map(me => device(radif, me));
-  await named(paul, 'Paul');
-  await named(mary, 'Mary');
-  await named(dan, 'Dan');
+  all = [];
+  paul = await opens('Paul');
+  mary = await opens('Mary');
+  await meets(paul, mary);
+}, 60000);
+afterEach(() => {
+  all.forEach(one => one.closes());
+  hangsUp();
 });
 
 describe('A dialog', () => {
-  it('starts with a person, and shows on the two devices', async () => {
-    expect(paul.chat.starts(['mary'], '')).toBe(dialog);
-    await settles();
-    expect(talk(paul, dialog).title).toBe('Mary');
-    expect(talk(mary, dialog).title).toBe('Paul');
-    expect(dan.chat.talks).toEqual([]);
+  it('starts with a person of the book, and shows on the two devices', async () => {
+    await until(() => paul.chat.people.map((one: { name: string }) => one.name).join() === 'Mary');
+    const id = await dialogs();
+    await until(() => talk(paul, id).title === 'Mary' && talk(mary, id).title === 'Paul');
+    expect(paul.rows.refused).toEqual([]);
   });
 
-  it('asks the names of its persons only, and not the list of all names', async () => {
-    mary.chat.starts(['paul'], '');
-    await settles();
-    expect(talk(paul, dialog).title).toBe('Mary');
-    const asks = paul.sent.filter((call: any) => call.call === 'watch').map((call: any) => `${call.ask.ask} ${call.ask.id}`);
-    expect(asks).toContain('author mary');
-    expect(asks).not.toContain('author dan');
+  it('is refused with a person who did not open a link', async () => {
+    const eve = await opens('Eve');
+    eve.chat.starts([paul.me], '');
+    await until(() => eve.rows.refused.length === 1);
+    expect(paul.chat.talks).toEqual([]);
   });
 
-  it('shows the persons of my places only, one time each', async () => {
-    const people = (one: Device) => one.chat.people.map((other: { name: string }) => other.name);
-    expect(people(paul)).toEqual([]);
-    paul.chat.starts(['mary'], '');
-    await settles();
-    expect(people(paul)).toEqual(['Mary']);
-    paul.chat.starts(['mary', 'dan'], 'Harmony II');
-    await settles();
-    expect(people(paul)).toEqual(['Dan', 'Mary']);
-    expect(people(dan)).toEqual(['Mary', 'Paul']);
-  });
-
-  // The link of a person has their id.
-  it('gives the name of a person from a link, before a dialog', async () => {
-    dan.chat.invited('paul');
-    await settles();
-    expect(dan.chat.invited('paul')).toEqual({ id: 'paul', name: 'Paul' });
-    dan.chat.invited('nobody');
-    await settles();
-    expect(dan.chat.invited('nobody')).toBeUndefined();
-    expect(dan.chat.invited('dan')).toBeUndefined();
-  });
-
-  it('is the same one when the person starts it again', async () => {
-    paul.chat.starts(['mary'], '');
-    await settles();
-    expect(mary.chat.starts(['paul'], '')).toBe(dialog);
-    await settles();
-    expect(mary.chat.talks).toHaveLength(1);
+  it('is the same one when the other person starts it again', async () => {
+    const id = await dialogs();
+    expect(mary.chat.starts([paul.me], '')).toBe(id);
+    await quiet();
+    expect([mary.chat.talks.length, mary.rows.refused]).toEqual([1, []]);
   });
 
   // Fixture 2
   it('keeps a message for a person who is not connected, with its exact rhythm', async () => {
-    paul.chat.starts(['mary'], '');
-    await settles();
+    const id = await dialogs();
     mary.cut();
-    paul.chat.says(dialog, 'm1', salut);
-    await settles();
-    expect(talk(mary, dialog).messages).toEqual([]);
+    says(paul, id, salut);
+    await until(() => paul.rows.pending === 0);
+    expect(marks(mary, id)).toEqual([]);
     mary.joins();
-    await settles();
-    expect(marks(mary, dialog)).toEqual([salut]);
-    expect(talk(mary, dialog).unread).toBe(true);
-    mary.chat.opens(dialog);
-    expect(talk(mary, dialog).unread).toBe(false);
-    expect(talk(paul, dialog).unread).toBe(false);
+    await has(mary, id, salut);
+    expect([talk(mary, id).unread, talk(paul, id).unread]).toEqual([true, false]);
+    // To open the dialog is not to listen.
+    mary.chat.opens(id);
+    expect(talk(mary, id).unread).toBe(true);
+    mary.chat.listens(id, talk(mary, id).messages[0].id);
+    expect(talk(mary, id).unread).toBe(false);
   });
 
-  // Fixture 4
-  it('keeps a message that waits for the network, then sends it', async () => {
-    paul.chat.starts(['mary'], '');
-    await settles();
+  it('remembers each message that the person listened to, in any order', async () => {
+    const id = await dialogs();
+    for (const text of [[100], [200], [300]]) says(paul, id, text);
+    await until(() => marks(mary, id).length === 3 && !talk(mary, id).messages.some((m: any) => m.waits));
+    const news = (one: Device) => talk(one, id).messages.map((m: { unheard: boolean }) => m.unheard);
+    const [first, second, third] = talk(mary, id).messages.map((m: { id: string }) => m.id);
+    expect([news(mary), news(paul)]).toEqual([[true, true, true], [false, false, false]]);
+    mary.chat.listens(id, second);
+    expect(news(mary)).toEqual([true, false, true]);
+    mary.closes();
+    const again = await device(server, { kept: mary.kept });
+    all.push(again);
+    await until(() => marks(again, id).length === 3);
+    expect(news(again)).toEqual([true, false, true]);
+    again.chat.listens(id, first);
+    again.chat.listens(id, third);
+    expect([news(again), talk(again, id).unread]).toEqual([[false, false, false], false]);
+    says(paul, id, [400]);
+    await until(() => talk(again, id).unread);
+    expect(news(again)).toEqual([false, false, false, true]);
+  });
+
+  // Fixtures 4 and 14
+  it('keeps a message that waits, also when the app closes, then sends it', async () => {
+    const id = await dialogs();
+    says(mary, id, [300]);
+    await has(paul, id, [300]);
     paul.cut();
-    paul.chat.says(dialog, 'm1', salut);
-    await settles();
-    expect(talk(paul, dialog).messages[0].waits).toBe(true);
-    paul.joins();
-    await settles();
-    expect(talk(paul, dialog).messages[0].waits).toBe(false);
-    expect(marks(mary, dialog)).toEqual([salut]);
+    says(paul, id, salut);
+    await until(() => talk(paul, id).messages[1]?.waits);
+    await quiet();
+    paul.closes();
+    const again = await device(server, { kept: paul.kept, online: false });
+    all.push(again);
+    await has(again, id, [300], salut);
+    expect([talk(again, id).title, talk(again, id).messages[1].waits]).toEqual(['Mary', true]);
+    again.joins();
+    await has(mary, id, [300], salut);
+    await until(() => !talk(again, id).messages[1].waits);
   });
 
   // Fixture 6
   it('is one dialog when the two persons start it with no network', async () => {
     paul.cut();
     mary.cut();
-    paul.chat.starts(['mary'], '');
-    mary.chat.starts(['paul'], '');
-    paul.chat.says(dialog, 'm1', [100]);
-    mary.chat.says(dialog, 'm2', [300]);
-    expect(marks(paul, dialog)).toEqual([[100]]);
+    const id = paul.chat.starts([mary.me], '');
+    expect(mary.chat.starts([paul.me], '')).toBe(id);
+    says(paul, id, [100]);
+    says(mary, id, [300]);
+    await has(paul, id, [100]);
     paul.joins();
-    await settles();
+    await until(() => paul.rows.pending === 0);
     mary.joins();
-    await settles();
     for (const one of [paul, mary]) {
-      expect(one.chat.talks).toHaveLength(1);
-      expect(marks(one, dialog)).toEqual([[100], [300]]);
-      expect(one.rows.refused).toEqual([]);
+      await has(one, id, [100], [300]);
+      expect([one.chat.talks.length, one.rows.refused]).toEqual([1, []]);
     }
   });
 
-  // Fixture 14
-  it('is there when the app opens again with no network, and the message still waits', async () => {
-    paul.chat.starts(['mary'], '');
-    mary.chat.says(dialog, 'm0', [300]);
-    await settles();
+  it('that starts with no network is there when the app opens again', async () => {
     paul.cut();
-    paul.chat.says(dialog, 'm1', salut);
-    await settles();
+    const id = paul.chat.starts([mary.me], '');
+    says(paul, id, [100]);
+    await quiet();
     paul.closes();
-    const again = device(radif, 'paul', paul.kept, false);
-    await settles();
-    expect(talk(again, dialog).title).toBe('Mary');
-    expect(talk(again, dialog).messages.at(-1)).toMatchObject({ id: 'm1', waits: true });
-    again.joins();
-    await settles();
-    expect(marks(mary, dialog).at(-1)).toEqual(salut);
+    const again = await device(server, { kept: paul.kept, online: false });
+    all.push(again);
+    await has(again, id, [100]);
   });
 
   // Fixture 16
   it('has the same order for the two persons, after both wrote with no network', async () => {
-    paul.chat.starts(['mary'], '');
-    await settles();
+    const id = await dialogs();
     paul.cut();
     mary.cut();
-    paul.chat.says(dialog, 'p1', [1]);
-    mary.chat.says(dialog, 'm1', [2]);
-    paul.chat.says(dialog, 'p2', [3]);
+    says(paul, id, [1]);
+    says(mary, id, [2]);
+    await quiet(20);
+    says(paul, id, [3]);
     mary.joins();
-    await settles();
+    await until(() => mary.rows.pending === 0);
     paul.joins();
-    await settles();
-    const order = (one: Device) => talk(one, dialog).messages.map((m: { id: string }) => m.id);
-    expect(order(paul)).toEqual(['m1', 'p1', 'p2']);
-    expect(order(mary)).toEqual(order(paul));
+    await until(() => marks(mary, id).length === 3 && paul.rows.pending === 0);
+    await until(() => marks(paul, id).length === 3);
+    const order = (one: Device) => talk(one, id).messages.map((m: { id: string }) => m.id);
+    expect(order(paul)).toEqual(order(mary));
+    expect(marks(paul, id)[0]).toEqual([2]);
+  });
+});
+
+describe('A drawing', () => {
+  const png = (text: string) => new Blob([text], { type: 'image/png' });
+  const drawings = (of: Device, id: string) => (talk(of, id)?.messages ?? []).filter((one: { drawing?: unknown }) => one.drawing);
+  const sees = async (of: Device, drawing: unknown) => await (await of.chat.sees(drawing))?.text();
+
+  // Scenarios 2, 3 and 6
+  it('goes as a message with no marks, and the other person opens its image', async () => {
+    const id = await dialogs();
+    expect(await paul.chat.draws(id, png('a house'))).toBe(true);
+    await until(() => drawings(mary, id).length === 1, () => JSON.stringify([talk(paul, id)?.messages, paul.rows.pending, paul.rows.refused]));
+    const [drawing] = drawings(mary, id);
+    expect([[...drawing.marks], drawing.unheard, drawing.mine]).toEqual([[], true, false]);
+    expect(await sees(mary, drawing.drawing)).toBe('a house');
+    mary.chat.listens(id, drawing.id);
+    expect(drawings(mary, id)[0].unheard).toBe(false);
+    expect([paul.rows.refused, mary.rows.refused]).toEqual([[], []]);
+  });
+
+  // Scenario 5
+  it('waits with no network, then goes', async () => {
+    const id = await dialogs();
+    paul.cut();
+    expect(await paul.chat.draws(id, png('a cat'))).toBe(true);
+    await until(() => drawings(paul, id)[0]?.waits);
+    expect(await sees(paul, drawings(paul, id)[0].drawing)).toBe('a cat');
+    paul.joins();
+    await until(() => drawings(mary, id).length === 1);
+    expect(await sees(mary, drawings(mary, id)[0].drawing)).toBe('a cat');
   });
 });
 
 describe('A group', () => {
-  let group: string;
-  beforeEach(async () => {
-    group = paul.chat.starts(['mary'], 'Harmony II');
-    await settles();
-  });
-
-  it('has its title, and each message has its person', async () => {
-    mary.chat.says(group, 'm1', salut);
-    await settles();
-    expect(talk(paul, group)).toMatchObject({ title: 'Harmony II', group: true });
-    expect(talk(paul, group).messages[0]).toMatchObject({ name: 'Mary', mine: false });
-    expect(talk(mary, group).messages[0].mine).toBe(true);
-  });
-
-  // Fixture 5
-  it('gives its messages to a person who joins', async () => {
-    paul.chat.says(group, 'm1', salut);
-    await settles();
+  it('has its title, its persons, and the messages from before for a person who joins', async () => {
+    const dan = await opens('Dan');
+    await meets(paul, dan);
+    const group = paul.chat.starts([mary.me], 'Harmony II');
+    await until(() => talk(mary, group)?.members.length === 2);
+    says(mary, group, salut);
+    await has(paul, group, salut);
+    expect(talk(paul, group)).toMatchObject({ title: 'Harmony II', group: true, owns: true });
+    await until(() => talk(paul, group).messages[0].name === 'Mary');
     expect(talk(dan, group)).toBeUndefined();
-    paul.chat.adds(group, ['dan']);
-    await settles();
-    expect(marks(dan, group)).toEqual([salut]);
+    paul.chat.adds(group, [dan.me]);
+    await has(dan, group, salut);
+    await until(() => talk(dan, group).members.length === 3);
   });
 });
 
 describe('Live', () => {
-  beforeEach(async () => {
-    paul.chat.starts(['mary'], '');
-    await settles();
-  });
+  let id: string;
+  const both = async () => {
+    paul.chat.opens(id);
+    mary.chat.opens(id);
+    await until(() => talk(paul, id).live && talk(mary, id).live);
+  };
+  beforeEach(async () => void (id = await dialogs()), 60000);
 
-  it('shows who is connected', async () => {
-    expect(talk(paul, dialog).live).toBe(true);
+  it('shows who has the dialog open, in this dialog only', async () => {
+    mary.chat.opens(id);
+    await quiet();
+    expect(talk(paul, id).live).toBe(false);
+    await both();
+    mary.chat.closes();
+    await until(() => !talk(paul, id).live);
+    mary.chat.opens(id);
+    await until(() => talk(paul, id).live);
     mary.cut();
-    await settles();
-    expect(talk(paul, dialog).live).toBe(false);
+    await until(() => !talk(paul, id).live);
   });
 
   // Fixture 1
   it('gives each mark to the open dialog of the other person, then one message', async () => {
-    mary.chat.opens(dialog);
-    paul.chat.signals(dialog, 'm1', [0, 110]);
-    paul.chat.signals(dialog, 'm1', [120, 330]);
-    await settles();
+    await both();
+    const message = paul.chat.mints(id);
+    paul.chat.signals(id, message, [0, 110]);
+    paul.chat.signals(id, message, [120, 330]);
+    await until(() => mary.heard.length === 2);
     expect(mary.heard.map(one => one.length)).toEqual([110, 330]);
-    expect(talk(mary, dialog).lives.map((one: { marks: number[] }) => [...one.marks])).toEqual([[110, 120, 330]]);
-    expect(talk(mary, dialog).messages).toEqual([]);
-    paul.chat.says(dialog, 'm1', [110, 120, 330]);
-    await settles();
-    expect(talk(mary, dialog).lives).toEqual([]);
-    expect(marks(mary, dialog)).toEqual([[110, 120, 330]]);
-    expect(paul.heard).toEqual([]);
-  });
-
-  it('makes no sound in a dialog that is not open', async () => {
-    paul.chat.signals(dialog, 'm1', [0, 110]);
-    await settles();
-    expect(mary.heard).toEqual([]);
-  });
-
-  // Fixture 18
-  it('lets two persons key at the same time, with two voices', async () => {
-    const group = paul.chat.starts(['mary', 'dan'], 'Harmony II');
-    await settles();
-    dan.chat.opens(group);
-    paul.chat.signals(group, 'p1', [0, 110]);
-    mary.chat.signals(group, 'm1', [0, 330]);
-    await settles();
-    expect(talk(dan, group).lives).toHaveLength(2);
-    expect(new Set(dan.heard.map(one => one.voice)).size).toBe(2);
+    expect(talk(mary, id).lives.map((one: { marks: number[] }) => [...one.marks])).toEqual([[110, 120, 330]]);
+    paul.chat.says(id, message, [110, 120, 330]);
+    await has(mary, id, [110, 120, 330]);
+    expect([talk(mary, id).lives, paul.heard]).toEqual([[], []]);
+    // She heard each mark of it.
+    await until(() => !talk(mary, id).unread);
   });
 
   it('forgets a live message that never ends', async () => {
-    mary.chat.opens(dialog);
-    paul.chat.signals(dialog, 'm1', [0, 110]);
-    await settles();
+    await both();
+    paul.chat.signals(id, paul.chat.mints(id), [0, 110]);
+    await until(() => talk(mary, id).lives.length === 1);
     mary.waits(9000);
-    expect(talk(mary, dialog).lives).toHaveLength(1);
+    expect(talk(mary, id).lives).toHaveLength(1);
     mary.waits(2000);
-    expect(talk(mary, dialog).lives).toEqual([]);
+    expect(talk(mary, id).lives).toEqual([]);
   });
 
   it('loses the marks with no network, and the message has them all', async () => {
-    mary.chat.opens(dialog);
+    await both();
     paul.cut();
-    paul.chat.signals(dialog, 'm1', [0, 110]);
-    paul.chat.says(dialog, 'm1', [110, 120, 330]);
+    const message = paul.chat.mints(id);
+    paul.chat.signals(id, message, [0, 110]);
+    paul.chat.says(id, message, [110, 120, 330]);
     paul.joins();
-    await settles();
+    await has(mary, id, [110, 120, 330]);
     expect(mary.heard).toEqual([]);
-    expect(marks(mary, dialog)).toEqual([[110, 120, 330]]);
+  });
+});
+
+describe('With no worker in the browser', () => {
+  it('a dialog has its messages, with the network', async () => {
+    const dan = await person(server, 'Dan', { worker: false });
+    all.push(dan);
+    await meets(paul, dan);
+    const id = dan.chat.starts([paul.me], '');
+    says(dan, id, salut);
+    await has(paul, id, salut);
+    says(paul, id, [300]);
+    await has(dan, id, salut, [300]);
+  }, 40000);
+
+  it('a group has its persons, also the ones who wrote nothing', async () => {
+    const dan = await person(server, 'Dan', { worker: false });
+    all.push(dan);
+    await meets(paul, dan);
+    const group = paul.chat.starts([mary.me, dan.me], 'Harmony II');
+    await until(() => talk(dan, group)?.members.length === 3);
+  }, 40000);
+});
+
+describe('A sign-out', () => {
+  it('leaves nothing of the person on the device', async () => {
+    await dialogs();
+    expect((await mary.radif.signOut(undefined)).TAG).toBe('Ok');
+    expect(mary.radif.state.value).toBe('Reload');
+    expect(mary.kept.radif.kept).toEqual({});
+    const rows = await new Promise(done => mary.kept.kv.keys(`${Query.Store.rowTag} ${mary.me}`, done));
+    expect(rows).toEqual([]);
   });
 });

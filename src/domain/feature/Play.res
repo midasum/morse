@@ -124,7 +124,7 @@ let make = (
 
   let sounds = () => {
     state.moment = Plays
-    tone.plays(Morse.timing(word(), unit), () => state.moment = Answers)
+    tone.plays(Alphabet.timing(word(), unit), () => state.moment = Answers)
   }
   // The question comes, with its sound.
   let asks = () => {
@@ -158,7 +158,7 @@ let make = (
     state.signs = true
     if Rounds.keys(round) {
       state.moment = Answers
-      tone.plays(Morse.timing(word(), unit), () => ())
+      tone.plays(Alphabet.timing(word(), unit), () => ())
     } else {
       sounds()
     }
@@ -204,7 +204,7 @@ let make = (
     meets: word =>
       if state.moment == Meets {
         state.playing = Some(word)
-        tone.plays(Morse.timing(word, unit), () => state.playing = None)
+        tone.plays(Alphabet.timing(word, unit), () => state.playing = None)
       },
     begins: () =>
       if state.moment == Meets {

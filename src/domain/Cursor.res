@@ -39,9 +39,9 @@ let make = (hand, guide) => {
 
 /** The letters of a text, each with its sign, and if it starts a word. */
 let targets = guide =>
-  Morse.words(guide)->Array.flatMap(word =>
-    Morse.letters(word)
-    ->Array.mapWithIndex((letter, i) => (letter, Morse.sign(letter), i == 0))
+  Alphabet.words(guide)->Array.flatMap(word =>
+    Alphabet.letters(word)
+    ->Array.mapWithIndex((letter, i) => (letter, Alphabet.sign(letter), i == 0))
     ->Array.filter(((_, sign, _)) => sign != "")
   )
 

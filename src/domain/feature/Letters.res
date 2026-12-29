@@ -132,7 +132,7 @@ let make = (
   }
   // The letter to touch now. None when the word is complete: a touch does
   // nothing until the next one.
-  let heard = () => Morse.letters(state.word)[state.done]
+  let heard = () => Alphabet.letters(state.word)[state.done]
   let help = () => state.times <= alone ? Nothing : state.times <= signs ? Signs : Letter
 
   let rec says = () =>
@@ -140,7 +140,7 @@ let make = (
       state.times = state.times + 1
       state.plays = state.plays + 1
       state.sounds = true
-      tone.plays(Morse.timing(state.word, unit), () => {
+      tone.plays(Alphabet.timing(state.word, unit), () => {
         state.sounds = false
         wait := clock.after(again, says)
       })
@@ -230,7 +230,7 @@ let make = (
           state.done = state.done + 1
 
           // In "non", the first "n" stays for the last one.
-          if !(Morse.letters(state.word)->Array.slice(~start=state.done)->Array.includes(letter)) {
+          if !(Alphabet.letters(state.word)->Array.slice(~start=state.done)->Array.includes(letter)) {
             state.grid = state.grid->Array.filter(other => other != letter)
           }
           state.found = Some(letter)

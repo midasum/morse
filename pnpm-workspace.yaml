@@ -1,7 +1,15 @@
 allowBuilds:
   esbuild: false
+  msgpackr-extract: false
 
 minimumReleaseAgeExclude:
   - "@epure/*"
   - "@tilia/*"
   - tilia
+
+# Not on npm: vendor/ is not in git.
+overrides:
+  "@radif/db": "file:vendor/radif/radif-db-0.1.0-beta.25.tgz"
+  "@radif/types": "file:vendor/radif/radif-types-0.1.0-beta.25.tgz"
+  "@epure/surface": "file:vendor/epure/epure-surface-0.0.0.tgz"
+  "@epure/physics": "file:vendor/epure/epure-physics-0.0.0.tgz"

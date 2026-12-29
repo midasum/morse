@@ -95,7 +95,7 @@ let fit = (hand, marks) => {
     marks->downs->floats->best(~lengths=[1., 3.], ~known=hand.unit, ~low=fastest, ~high=slowest)
   let unknown = silence =>
     letters({unit, gap: silence /. unit}, marks)
-    ->Array.filter(({sign}) => Morse.letter(sign) == "?" && !erases(sign))
+    ->Array.filter(({sign}) => Alphabet.letter(sign) == "?" && !erases(sign))
     ->Array.length
     ->Int.toFloat *. 0.5
   let silence =
@@ -141,7 +141,7 @@ let read = (hand, marks) => {
   let hand = fit(hand, marks)
   letters(hand, trim(hand, marks))
   ->Array.mapWithIndex((letter, i) =>
-    (letter.starts && i > 0 ? " " : "") ++ Morse.letter(letter.sign)
+    (letter.starts && i > 0 ? " " : "") ++ Alphabet.letter(letter.sign)
   )
   ->Array.join("")
 }
