@@ -327,86 +327,23 @@ module Picture = {
     }
 }
 
-/** The fingers, the mouse and the wheel on an element: `moves` gets the places
- before and after, in the window. As the chat of epure. */
-let follows: (
-  Dom.element,
-  (array<Pen.Gesture.spot>, array<Pen.Gesture.spot>) => unit,
-) => unit => unit = %raw(`(element, moves) => {
-  const held = new Map()
-  const down = event => {
-    event.preventDefault()
-    if (held.size === 2) return
-    element.setPointerCapture(event.pointerId)
-    held.set(event.pointerId, {x: event.clientX, y: event.clientY})
-  }
-  const move = event => {
-    if (!held.has(event.pointerId)) return
-    const before = [...held.values()]
-    held.set(event.pointerId, {x: event.clientX, y: event.clientY})
-    moves(before, [...held.values()])
-  }
-  const up = event => held.delete(event.pointerId)
-  const wheel = event => {
-    event.preventDefault()
-    const {clientX: x, clientY: y} = event
-    if (event.ctrlKey || event.metaKey) {
-      const by = Math.exp(-event.deltaY / 200)
-      moves([{x: x - 100, y}, {x: x + 100, y}], [{x: x - 100 * by, y}, {x: x + 100 * by, y}])
-    } else moves([{x, y}], [{x: x - event.deltaX, y: y - event.deltaY}])
-  }
-  const all = {pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, wheel}
-  for (const name in all) element.addEventListener(name, all[name], {passive: false})
-  return () => { for (const name in all) element.removeEventListener(name, all[name]) }
-}`)
-
-let windowSize: unit => Drawing.size = %raw(`() => ({ width: window.innerWidth, height: window.innerHeight })`)
-/** Each change of the size of the window, as a turn of the telephone. */
-let resizes: (unit => unit) => unit => unit = %raw(`then => {
-  window.addEventListener("resize", then)
-  return () => window.removeEventListener("resize", then)
-}`)
-
-/** The drawing itself on the full screen: no edge, with pan and zoom. A sheet
- over the pad takes the fingers, so nothing draws on it. */
+/** The drawing itself on the full screen, with no edge: the viewer of the pen
+ moves, zooms and turns it, and shows its preview until it is painted. */
 module Viewer = {
   @react.component
-  let make = (~drawing: Drawing.t, ~image, ~onClose) => {
-    let (pad, _) = React.useState(() => Drawing.shows(drawing, ~window=windowSize()))
-    let sheet = React.useRef(Nullable.null)
-    React.useEffect1(() =>
-      sheet.current
-      ->Nullable.toOption
-      ->Option.map(element =>
-        follows(element, (before, after) => pad.view = Drawing.moved(pad.view, before, after))
-      )
-    , [pad])
-    React.useEffect1(() => {
-      let last = ref(windowSize())
-      Some(
-        resizes(() => {
-          let now = windowSize()
-          drawing.frame->Option.forEach(frame =>
-            pad.view = Drawing.turns(pad.view, frame, ~before=last.contents, ~after=now)
-          )
-          last := now
-        }),
-      )
-    }, [pad])
+  let make = (~bytes, ~image, ~onClose) => {
+    let theme = React.useMemo1(() =>
+      switch Pen.File.pageOf(bytes) {
+      | Some({desk}) if Pen.Color.isDark(desk) => "dark"
+      | _ => "light"
+      }
+    , [bytes])
     <section ariaLabel="The drawing" className="fixed inset-0 z-20 bg-gap">
-      <Pen.ScribbleView pad tray=React.null theme={Pen.Color.isDark(pad.page.desk) ? "dark" : "light"} />
-      <div className="absolute inset-0 z-50 touch-none" ref={ReactDOM.Ref.domRef(sheet)} />
+      <Pen.View file=bytes fill=true alt="A drawing" theme />
       <header
         className="absolute inset-x-0 top-0 z-[51] mx-3 flex h-20 items-center justify-between pt-[env(safe-area-inset-top)]"
       >
-        <Back
-          onClick={() => {
-            // The view reads the paint back from the GPU at its end: with no
-            // tile, it has nothing to read.
-            Pen.Wet.clears(pad.paper)
-            onClose()
-          }}
-        />
+        <Back onClick=onClose />
         <Icon
           label="Export"
           d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"
@@ -424,21 +361,8 @@ module Large = {
   @react.component
   let make = (~chat: Chat.t, ~drawing, ~onClose) => {
     let shown = Picture.use(~chat, drawing)
-    let (opened, opens) = React.useState(() => None)
-    React.useEffect1(() => {
-      switch shown {
-      | Some({pen: Some(bytes)}) if opened == None =>
-        let reads = async () => {
-          let one = await Drawing.opens(bytes)
-          opens(_ => Some(one))
-        }
-        reads()->ignore
-      | _ => ()
-      }
-      None
-    }, [shown])
-    switch (shown, opened) {
-    | (Some({image}), Some(drawing)) => <Viewer drawing image onClose />
+    switch shown {
+    | Some({image, pen: Some(bytes)}) => <Viewer bytes image onClose />
     | _ =>
       <section
         ariaLabel="The drawing"
@@ -595,14 +519,6 @@ module Surface = {
     }
   }
 
-  /** The preview: a WebP with a clear ground, so the drawing lies on the
-   background of the dialog, a gradient too. */
-  let look = {...Pen.Saving.usual, format: Webp({quality: 0.8, alpha: true})}
-
-  /** The paint of the brush goes into the wet paper: the region needs it. The
-   save takes it by itself. */
-  let flattens = (pad: Pen.Pad.t) => Promise.make((done, _) => pad.flattens(() => done()))
-
   /** The image of the drawing, or None when nothing is drawn. */
   let ends = pad =>
     Promise.make((done, _) =>
@@ -689,16 +605,11 @@ module Sheet = {
       if !sending {
         sends(_ => true)
         switch await Drawing.sends({
-          empty: () => Pen.Check.isEmpty(pad),
-          region: async () => {
-            await Surface.flattens(pad)
-            await Pen.Saving.region(pad, ~look=Surface.look)
-          },
-          pens: frame => Pen.Saving.encode(pad, ~look=Some({...Surface.look, frame})),
+          saves: () => Pen.save(pad),
           draws: bytes => chat.draws(place, Picture.blobOf(bytes, Picture.penType)),
         }) {
         | Sent => closes()
-        | Blank | Back | Kept => sends(_ => false)
+        | Back | Kept => sends(_ => false)
         }
       }
     <section

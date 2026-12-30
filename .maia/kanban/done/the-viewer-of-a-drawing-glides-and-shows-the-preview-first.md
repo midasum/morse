@@ -1,7 +1,7 @@
 ---
 title: The viewer of a drawing glides and shows the preview first
 tags: epure
-order: -2
+order: -6
 wip: the-viewer-of-a-drawing-glides-and-shows-the-preview-first.md
 ---
 

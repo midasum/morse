@@ -21,9 +21,9 @@
     "@epure/surface": "file:vendor/epure/epure-surface-0.0.0.tgz",
     "@fontsource/jetbrains-mono": "5.2.8",
     "@fontsource/jost": "5.2.8",
-    "@radif/db": "file:vendor/radif/radif-db-0.1.0-beta.25.tgz",
-    "@radif/tilia": "file:vendor/radif/radif-tilia-0.1.0-beta.25.tgz",
-    "@radif/types": "file:vendor/radif/radif-types-0.1.0-beta.25.tgz",
+    "@radif/db": "file:vendor/radif/radif-db-0.1.0-beta.26.tgz",
+    "@radif/tilia": "file:vendor/radif/radif-tilia-0.1.0-beta.26.tgz",
+    "@radif/types": "file:vendor/radif/radif-types-0.1.0-beta.26.tgz",
     "@tilia/query": "0.3.0",
     "@tilia/react": "6.0.7",
     "react": "19.3.1",
@@ -31,7 +31,7 @@
     "tilia": "6.0.7"
   },
   "devDependencies": {
-    "@radif/server": "file:vendor/radif/radif-server-0.1.0-beta.25.tgz",
+    "@radif/server": "file:vendor/radif/radif-server-0.1.0-beta.26.tgz",
     "@rescript/react": "0.15.0",
     "@rescript/runtime": "12.3.1",
     "@tailwindcss/vite": "4.3.5",

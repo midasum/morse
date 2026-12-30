@@ -6,7 +6,7 @@ app: morse
 classes:
   # A seat in a group of morse always asks the "yes" of the person. Each person
   # enters the Domain at append, and makes a group there with their friends.
-  Group: {is: Group, asks: true, signals: true, make: [append]}
+  Group: {is: Group, consent: true, signals: true, make: [append]}
 
   # A Dialogue is private to its two persons: the field `persons` gives each
   # of them a seat, and nobody has admin. Each person with a seat in the Domain
@@ -15,7 +15,7 @@ classes:
     in: Domain
     bar: none
     signals: true
-    asks: true
+    consent: true
     fields:
       persons: {kind: "[Author]", required: true, once: true, grant: append}
     make: [seat]

@@ -1,7 +1,7 @@
 ---
-title: The client of radif beta.26, ready but not published
+title: Ready for radif, with kept places
 tags: radif
-wip: the-client-of-radif-beta-26-ready-but-not-published.md
+wip: ready-for-radif-with-kept-places.md
 ---
 
-radif moves db.midasum.com to the store format 29-0. Morse gets beta.26 (four files in vendor/radif), `consent: true` in place of `asks: true` in radif/morse.yaml, a migrated .data/radif, green tests and a build. No publish until radif says its server runs 29-0. Message: .maia/inbox/from-radif-2026-12-28-21-17-23.md
+Morse runs on the real radif at https://morse.midasum.com, and the dialogs work with no network. What is left: the trial on telephones, the publication of the fixes, and the end of the old GitHub Pages workflow, which still puts the old app back at each push to main.
