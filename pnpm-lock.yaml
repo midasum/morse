@@ -85,7 +85,7 @@ packages:
     resolution: {integrity: sha512-B6p/BRr+2uSaWyRZJAddUJbfPJIxN8OLqTIqQkilhUHd/FuMZ4p7SE77enPC9AqW9FX3HlzSKFecwqRUSOa6Tw==}
 
   '@epure/pen@file:vendor/epure/epure-pen-0.1.0-beta.1.tgz':
-    resolution: {integrity: sha512-6x7LMH/5HSiOLs32ACZ+yi/nkrHlxpM+5m71GRhgN9tneiVvB+3+iUN8E+xsCCrrYW83gcQZ/xppd3d9VmUmag==, tarball: file:vendor/epure/epure-pen-0.1.0-beta.1.tgz}
+    resolution: {integrity: sha512-QRPgvYeVLq60bZ5FIAja5eHzzGrlJymc3Z+YIMALJdOGczTs8bD6v7PHkKYVLAvjoKD/a3iuVr3xIVjAsePtCA==, tarball: file:vendor/epure/epure-pen-0.1.0-beta.1.tgz}
     version: 0.1.0-beta.1
     engines: {node: '>=22'}
     peerDependencies:
