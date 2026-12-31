@@ -20,7 +20,16 @@ type t =
       at: float,
       order: float,
     })
-  | Score({id: string, place: string, author: string, language: string, level: int, points: int})
+  /** `letters` has the best scores of the letters game, one for each level. */
+  | Score({
+      id: string,
+      place: string,
+      author: string,
+      language: string,
+      level: int,
+      points: int,
+      letters: string,
+    })
   /** What the person learned in a language. The texts are the ones that a device
    keeps. `length` is the questions in a round, for the scores. `revision` is the
    one that the device read: the gate takes no write on an older one, and gives

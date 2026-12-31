@@ -197,11 +197,12 @@ let make = (
         // The live signals already have the id.
         {...message, entity: {...message.entity, id: bytes(id)}}->Morse.Message.record
       })
-    | Score({place, language, level, points}) =>
+    | Score({place, language, level, points, letters}) =>
       let score: Morse.Score.part = {
         language,
         level: Int.toFloat(level),
         points: Int.toFloat(points),
+        letters,
       }
       let before =
         scores(place)->Array.find(({entity, score}) =>

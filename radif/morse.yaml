@@ -39,13 +39,15 @@ classes:
     remove: [author, admin]
     indexes: [[place, updated]]
 
-  # One Score for each person and language in a group. The ranking of the group reads them.
+  # One Score for each person and language in a group. The ranking of the group reads
+  # them: `letters` has the best score of the letters game at each level.
   Score:
     in: Group
     fields:
       language: {kind: Text, required: true, once: true}
       level: Number
       points: Number
+      letters: Text
     write: [author]
     identity: [place, author, language]
     indexes: [[place]]

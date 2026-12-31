@@ -41,6 +41,7 @@ Radif.app([
     "score",
     [
       ("LmFwcBwWKeTyNb/EkpQgag==", "language", "text", false),
+      ("LmFwcOvRwFS7dNqp1uFUUQ==", "letters", "text", false),
       ("LmFwcJT6GTjyq0/tdbJwZQ==", "level", "number", false),
       ("LmFwcGaolD5PStLKVyveOA==", "points", "number", false),
     ],
@@ -185,6 +186,7 @@ module Progress = {
 module Score = {
   type part = {
     mutable language: string,
+    mutable letters?: string,
     mutable level?: float,
     mutable points?: float,
   }
@@ -197,6 +199,7 @@ module Score = {
 
   let klass: Radif.klass<t, [< #score]> = Radif.klass("score.class")
   let language: Radif.field<string, Radif.direct, [> #score]> = Radif.text("score.language")
+  let letters: Radif.field<string, Radif.direct, [> #score]> = Radif.text("score.letters")
   let level: Radif.field<float, Radif.direct, [> #score]> = Radif.number("score.level")
   let points: Radif.field<float, Radif.direct, [> #score]> = Radif.number("score.points")
   let all = Radif.all(klass)

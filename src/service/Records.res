@@ -48,6 +48,7 @@ let score = ({entity, score}: Morse.Score.t): Row.t => {
     language: score.language,
     level: int(score.level),
     points: int(score.points),
+    letters: text(score.letters),
   })
 }
 

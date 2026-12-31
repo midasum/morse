@@ -1,4 +1,5 @@
-// The ranking of a group, in a language.
+// The ranking of a group, in a language: one number for each person. A touch on a
+// person shows their best score at each level.
 
 open Ui
 
@@ -18,6 +19,47 @@ module Pick = {
       )
       ->React.array}
     </select>
+}
+
+module Line = {
+  @react.component
+  let make = (~line: Ranking.line) => {
+    let (open_, opens) = React.useState(() => false)
+    <button
+      ariaExpanded=open_
+      onClick={_ => opens(open_ => !open_)}
+      className={"flex shrink-0 flex-col rounded-box border-3 px-5 text-left " ++ (
+        line.me ? "border-live bg-card" : open_ ? "border-faint" : "border-transparent"
+      )}
+    >
+      <span className="flex h-18 w-full items-center gap-5">
+        <span className={"min-w-0 flex-1 truncate text-2xl " ++ (line.me ? "font-semibold" : "")}>
+          {React.string(line.name)}
+        </span>
+        <span className="font-title text-2xl font-semibold tabular-nums">
+          {React.int(line.score)}
+        </span>
+      </span>
+      {open_
+        ? <span className="flex w-full flex-col gap-2 pb-4 text-lg text-muted">
+            {line.levels
+            ->Array.mapWithIndex((best, i) =>
+              <span key={i->Int.toString} className="flex justify-between gap-4">
+                <span>
+                  {React.string(
+                    `${(i + 1)->Int.toString} · ${Words.names[i]->Option.getOr("")}`,
+                  )}
+                </span>
+                <span className="font-title tabular-nums">
+                  {React.string(best->Option.mapOr(`–`, best => best->Int.toString))}
+                </span>
+              </span>
+            )
+            ->React.array}
+          </span>
+        : React.null}
+    </button>
+  }
 }
 
 @react.component
@@ -68,34 +110,10 @@ let make = TiliaReact.leaf((~session: Live.session) => {
       <ChatView.Network rows />
       <main className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4">
         {ranking.lines(group.id, language)
-        ->Array.map(line =>
-          <div
-            key=line.id
-            className={"flex h-20 shrink-0 items-center gap-5 rounded-box border-3 px-4 " ++ (
-              line.me ? "border-live bg-card" : "border-transparent"
-            )}
-          >
-            <span
-              ariaLabel={`level ${line.level->Int.toString}`}
-              className={"flex size-12 shrink-0 items-center justify-center rounded-full border-2 font-title text-2xl font-semibold " ++ (
-                line.me ? "border-sign bg-sign text-on-chosen" : "border-soft"
-              )}
-            >
-              {React.int(line.level)}
-            </span>
-            <span
-              className={"min-w-0 flex-1 truncate text-2xl " ++ (line.me ? "font-semibold" : "")}
-            >
-              {React.string(line.name)}
-            </span>
-            <span className="font-title text-xl text-muted tabular-nums">
-              {React.int(line.points)}
-            </span>
-          </div>
-        )
+        ->Array.map(line => <Line key=line.id line />)
         ->React.array}
         <p className="mt-4 text-center text-muted">
-          {React.string("The circle shows the level.")}
+          {React.string("The best scores of the letters game. Touch a person to see each level.")}
         </p>
       </main>
       <Tabs on="ranking" />

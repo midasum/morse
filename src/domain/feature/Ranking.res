@@ -1,21 +1,29 @@
 open Tilia
 
-// The ranking of a group. The points come from the learning game of each
-// person: the device of the person writes them in each of their groups.
+// The ranking of a group: how well each person hears morse. One number for each
+// one, the sum of their best scores in the letters game over the levels. The
+// device of a person writes their scores in each of their groups.
 
-type line = {id: string, name: string, me: bool, level: int, points: int}
+type line = {
+  id: string,
+  name: string,
+  me: bool,
+  score: int,
+  /** The best score at each level. None: not played yet. */
+  levels: array<option<int>>,
+}
 
 type t = {
-  /** The lines of a group in a language: the level first, then the points. */
+  /** The lines of a group in a language, the highest score first. */
   lines: (string, Words.language) => array<line>,
 }
 
 let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
-  let score = (place, author, language): option<(int, int)> => {
+  let score = (place, author, language) => {
     let id = Row.scoreId(place, author, language)
     rows.place(place)->Array.findMap(row =>
       switch row {
-      | Score(score) if score.id == id => Some((score.level, score.points))
+      | Score(score) if score.id == id => Some((score.level, score.points, score.letters))
       | _ => None
       }
     )
@@ -30,15 +38,17 @@ let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
     let {level, points} = learning.progress
     let language = Learning.code(learning.language)
     if points > 0 && learning.rests {
+      let letters = learning.learned(learning.language).letters->Learned.writesLetters
+      let now = Some((level, points, letters))
       let late =
         chat.talks->Array.filter(talk =>
           talk.group &&
-          score(talk.id, rows.me, language) != Some((level, points)) &&
-          written->Dict.get(Row.scoreId(talk.id, rows.me, language)) != Some((level, points))
+          score(talk.id, rows.me, language) != now &&
+          written->Dict.get(Row.scoreId(talk.id, rows.me, language)) != now
         )
       if late != [] {
         late->Array.forEach(talk =>
-          written->Dict.set(Row.scoreId(talk.id, rows.me, language), (level, points))
+          written->Dict.set(Row.scoreId(talk.id, rows.me, language), (level, points, letters))
         )
         rows.writes(
           late->Array.map((talk): Row.t => Score({
@@ -48,6 +58,7 @@ let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
             language,
             level,
             points,
+            letters,
           })),
         )
       }
@@ -56,25 +67,28 @@ let make = (~rows: Store.t, ~chat: Chat.t, ~learning: Learning.t): t => {
 
   carve(({derived}) => {
     lines: derived(_ =>
-      (group, language) =>
-        chat.talk(group)
-        ->Option.mapOr([], talk => talk.members)
-        ->Array.map(
-          ({id, name}) => {
-            let (level, points) = score(group, id, Learning.code(language))->Option.getOr((1, 0))
-            {id, name, me: id == rows.me, level, points}
-          },
+      (group, language) => {
+        let lines =
+          chat.talk(group)
+          ->Option.mapOr([], talk => talk.members)
+          ->Array.map(({id, name}) => {
+            let levels =
+              score(group, id, Learning.code(language))
+              ->Option.mapOr("", ((_, _, letters)) => letters)
+              ->Learned.readsLetters
+            {
+              id,
+              name,
+              me: id == rows.me,
+              score: levels->Array.reduce(0, (sum, best) => sum + best->Option.getOr(0)),
+              levels,
+            }
+          })
+        lines->Array.sort((a, b) =>
+          a.score == b.score ? String.localeCompare(a.name, b.name) : Int.compare(b.score, a.score)
         )
-        ->Array.toSorted(
-          (a, b) =>
-            if a.level != b.level {
-              Int.compare(b.level, a.level)
-            } else if a.points != b.points {
-              Int.compare(b.points, a.points)
-            } else {
-              String.localeCompare(a.name, b.name)
-            },
-        )
+        lines
+      }
     ),
   })
 }
