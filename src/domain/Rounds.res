@@ -23,11 +23,12 @@ let signs = (round, ~known) => round == 3 || (hears(round) && !known)
 let keys = round => round >= 3
 
 /** The same values in another order. `random` gives a number from 0 to 1. */
-let shuffle = (values, random) =>
-  values
-  ->Array.map(value => (random(), value))
-  ->Array.toSorted(((a, _), (b, _)) => a -. b)
-  ->Array.map(((_, value)) => value)
+let shuffle = (values, random) => {
+  let values = values->Array.map(value => (random(), value))
+  // Not `toSorted`: a telephone before iOS 16 does not have it.
+  values->Array.sort(((a, _), (b, _)) => a -. b)
+  values->Array.map(((_, value)) => value)
+}
 
 /** The words of the questions: no word comes again before all the others. */
 let questions = (words, random): array<string> => {

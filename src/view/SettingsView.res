@@ -107,6 +107,65 @@ module Looks = {
   })
 }
 
+/** All the drawings in one file. Two touches: a telephone opens its list only just
+ after a touch, and the drawings take time to come. */
+module Drawings = {
+  type step = Rests | Comes(int, int) | Ready(Album.t)
+  let blob: array<Pen.File.bytes> => Store.image = %raw(`parts => new Blob(parts, { type: "application/zip" })`)
+
+  @react.component
+  let make = TiliaReact.leaf((~chat: Chat.t) => {
+    let (step, goes) = React.useState(() => Rests)
+    Live.useWork(step != Rests)
+    let drawings = chat.drawings()
+    let gathers = async () => {
+      let length = drawings->Array.length
+      goes(_ => Comes(0, length))
+      let album = await Album.make(
+        ~drawings,
+        ~sees=async drawing =>
+          switch await chat.sees(drawing) {
+          | Some(image) => Some(await ChatView.Picture.bytesOf(image))
+          | None => None
+          },
+        ~onStep=done => goes(_ => Comes(done, length)),
+      )
+      goes(_ => Ready(album))
+    }
+    let saves = async (album: Album.t) => {
+      await Saves.file(blob(album.parts), "morse drawings.zip")
+      goes(_ => Rests)
+    }
+    let count = n => n == 1 ? "1 drawing" : `${n->Int.toString} drawings`
+    drawings == []
+      ? React.null
+      : <section>
+          <h2 className="mb-3 px-1 text-lg text-muted"> {React.string("My drawings")} </h2>
+          {switch step {
+          | Rests =>
+            <Wide onClick={() => gathers()->ignore}>
+              {React.string("Download my drawings")}
+            </Wide>
+          | Comes(done, length) =>
+            <p role="status" className="flex h-16 items-center justify-center text-xl">
+              {React.string(`${done->Int.toString} of ${count(length)}`)}
+            </p>
+          | Ready(album) =>
+            <>
+              {album.missing > 0
+                ? <p role="alert" className="mb-3 px-1 text-lg">
+                    {React.string(`Not here: ${count(album.missing)}. Try again with the network.`)}
+                  </p>
+                : React.null}
+              <Wide onClick={() => (album.count > 0 ? saves(album) : gathers())->ignore}>
+                {React.string(album.count > 0 ? `Save ${count(album.count)}` : "Try again")}
+              </Wide>
+            </>
+          }}
+        </section>
+  })
+}
+
 @react.component
 let make = TiliaReact.leaf(() => <>
   <header className="mx-3 flex h-20 shrink-0 items-center gap-2">
@@ -130,6 +189,10 @@ let make = TiliaReact.leaf(() => <>
         ->Array.find(((_, name)) => name == label)
         ->Option.forEach(((language, _)) => Live.learning.speaks(language))}
     />
+    {switch Live.session.value {
+    | Some({data: {chat}}) => <Drawings chat />
+    | None => React.null
+    }}
     {Live.session.value != None
       ? <>
           <Choice

@@ -8,7 +8,8 @@ let online = "https://db.midasum.com"
 
 /** Radif, also for the work on the app: its data is real. `pnpm dev:local` gives
  the address of a server on this machine. */
-let server: string = %raw(`import.meta.env.VITE_RADIF`)->Nullable.toOption->Option.getOr(online)
+let server: string =
+  %raw(`import.meta.env.VITE_RADIF`)->Nullable.toOption->Option.getOr(online)
 
 let radif = RadifTilia.connect({
   server,
@@ -16,6 +17,7 @@ let radif = RadifTilia.connect({
   persist: TiliaQueryIndexedDb.make({
     // The rows of one server never go to the other.
     name: server == online ? "morse radif" : "morse radif local",
+    onError: _ => Unkept.says(),
   }),
   merges: [RadifTilia.merge(Morse.Progress.klass, Records.joins)],
 })

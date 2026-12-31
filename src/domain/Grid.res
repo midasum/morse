@@ -13,7 +13,7 @@ let letters = words =>
   ->Array.filter(letter => Alphabet.sign(letter) != "")
   ->Set.fromArray
   ->Set.values
-  ->Iterator.toArray
+  ->Array.fromIterator
 
 let one = (letters, random) => Rounds.shuffle(letters, random)[0]
 
@@ -53,7 +53,7 @@ let fits = word => {
 /** The letters of a word, with `extra` letters that are not in it. */
 let around = (word, letters, ~extra, random) =>
   Array.fromInitializer(~length=extra, i => i)->Array.reduce(
-    Alphabet.letters(word)->Set.fromArray->Set.values->Iterator.toArray,
+    Alphabet.letters(word)->Set.fromArray->Set.values->Array.fromIterator,
     (grid, _) =>
       switch one(free(grid, letters), random) {
       | Some(letter) => Array.concat(grid, [letter])

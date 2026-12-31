@@ -3,10 +3,6 @@
 /** A size of the drawing, in points. It grows with the screen (app.css). */
 let px = n => (n->Int.toFloat /. 16.)->Float.toString ++ "rem"
 
-@scope(("window", "location")) @val external hash: string = "hash"
-/** The place of the app in its address, after "#". */
-let address = () => hash->String.replace("#", "")
-
 let go = address => %raw(`address => { window.location.hash = address }`)(address)
 
 /** The marks of one sign. */
@@ -28,7 +24,8 @@ module Sign = {
 
 module Letter = {
   @react.component
-  let make = (~letter, ~unit=6, ~color="bg-sign") => <Sign sign={Alphabet.sign(letter)} unit color />
+  let make = (~letter, ~unit=6, ~color="bg-sign") =>
+    <Sign sign={Alphabet.sign(letter)} unit color />
 }
 
 /** The signs of a message, by word: 3 units between two letters, 7 between

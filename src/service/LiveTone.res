@@ -32,6 +32,9 @@ let playback: unit => unit = %raw(`() => {
   if (navigator.audioSession) navigator.audioSession.type = "playback";
 }`)
 
+/** The page shows the error to the person (index.html). */
+let reports: exn => unit = %raw(`error => globalThis.reportError?.(error)`)
+
 let make = (~clock: Clock.t): Tone.t => {
   playback()
   // Not 0, the smallest buffer: a busy phone does not fill it in time, and the
@@ -50,7 +53,9 @@ let make = (~clock: Clock.t): Tone.t => {
       sends := (event => port->post(event))
       early->Array.forEach(event => port->post(event))
     } catch {
-    | error => Console.error2("No sound:", error)
+    | error =>
+      Console.error2("No sound:", error)
+      reports(error)
     }
   opens()->ignore
 

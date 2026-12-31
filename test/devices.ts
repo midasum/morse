@@ -26,19 +26,35 @@ export const hangsUp = () => {
   beats.splice(0).forEach(clearInterval);
 };
 
+/** The files that a device read. */
+const cache = () => {
+  const { blobs, held } = MemoryBlobs.make();
+  const none = { ok() {}, error() {} };
+  return { get: blobs.get, put: blobs.put, drop: (finds: (object: string) => boolean) => held().filter(finds).forEach((object: string) => blobs.remove(object, none)) };
+};
+
 /** What stays on a telephone when the app closes. */
 export const phone = (texts: Record<string, string> = {}) => ({
   kv: Query.Store.memory(),
   shelf: new Map(Object.entries(texts)),
   radif: { kept: {} as object },
   /** The files of the device: the ones that wait for their row, and the ones it read. */
-  files: { waiting: MemoryBlobs.make().blobs, cache: MemoryBlobs.make().blobs },
+  files: { waiting: MemoryBlobs.make().blobs, cache: cache() },
 });
 export type Phone = ReturnType<typeof phone>;
 
 /** The platform of radif in Node, with a storage and a network of this device. */
 const platform = (kept: Phone, net: { on: boolean; cuts: Set<() => void> }) => {
   const tabs: { run?: (word: unknown) => void }[] = [];
+  // After a sign-out, a late file stays out of the device.
+  let over = false;
+  const { waiting, cache } = kept.files;
+  const files = {
+    waiting: { ...waiting, put: (object: string, blob: any, reply: any) => (over ? reply.error('the session ended') : waiting.put(object, blob, reply)) },
+    cache: { ...cache, put: (object: string, blob: any, reply: any) => (over ? reply.ok() : cache.put(object, blob, reply)) },
+    clear: (reply: any) => reply.ok(),
+    ends: () => void (over = true),
+  };
   const device = {
     ...Platform.device,
     network: (address: string, options: object, reply: { error: (refusal: unknown) => void }) =>
@@ -74,7 +90,7 @@ const platform = (kept: Phone, net: { on: boolean; cuts: Set<() => void> }) => {
       };
     },
     pages: () => ({ enter() {}, inside: (reply: any) => reply([]) }),
-    files: () => ({ ...kept.files, clear: (reply: any) => reply.ok() }),
+    files: () => files,
   };
   return { page: { ...device, worker: false }, worker: { ...device, worker: true, leave() {} } };
 };

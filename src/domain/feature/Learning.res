@@ -165,7 +165,7 @@ let make = (~clock: Clock.t, ~tone: Tone.t, ~random: unit => float, ~shelf: Shel
           ->Array.filter(Grid.fits)
           ->Set.fromArray
           ->Set.values
-          ->Iterator.toArray
+          ->Array.fromIterator
     state.letters = Some(
       Letters.make(~clock, ~tone, ~random, ~letters, ~words, ~level, ~onEnd=score => {
         let letters =

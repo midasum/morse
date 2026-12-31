@@ -132,12 +132,13 @@ module With = {
   @react.component
   let make = (~chat: Chat.t, ~link) => {
     let (shown, shows) = React.useState(() => Asks)
+    let fails = refusal => shows(_ => Fails(WhoView.says(refusal)))
     React.useEffect0(() => {
       let asks = async () =>
         switch await Live.radif.invitation(link) {
         | Ok({title, email}) =>
           shows(_ => Shows(title->Option.orElse(email)->Option.getOr("A friend")))
-        | Error(refusal) => shows(_ => Fails(WhoView.says(refusal)))
+        | Error(refusal) => fails(refusal)
         }
       asks()->ignore
       None
@@ -145,11 +146,12 @@ module With = {
     let joins = async () =>
       switch await Live.radif.join(link) {
       | Ok({inviter}) =>
+        Link.forgets()
         switch chat.starts([Records.id(inviter)], "") {
         | Some(id) => replace(path(id))
         | None => replace("chat")
         }
-      | Error(refusal) => shows(_ => Fails(WhoView.says(refusal)))
+      | Error(refusal) => fails(refusal)
       }
     <main className="flex flex-1 flex-col justify-end gap-8 px-4 pb-8">
       {switch shown {
@@ -162,7 +164,14 @@ module With = {
       | Fails(problem) =>
         <>
           <p className="text-center text-xl text-muted"> {React.string(problem)} </p>
-          <Wide onClick={() => replace("chat")}> {React.string("Chat")} </Wide>
+          <Wide
+            onClick={() => {
+              Link.forgets()
+              replace("chat")
+            }}
+          >
+            {React.string("Chat")}
+          </Wide>
         </>
       }}
     </main>
@@ -178,6 +187,7 @@ module Persons = {
     let there = group->Option.mapOr([], group => group.members->Array.map(member => member.id))
     let people = chat.people->Array.filter(person => !(there->Array.includes(person.id)))
     let title = title->String.trim
+    Live.useWork(chosen != [])
     let names =
       people->Array.filter(person => chosen->Array.includes(person.id))->Array.map(one => one.name)
     let makes = group == None && (title != "" || chosen->Array.length > 1)
@@ -262,8 +272,13 @@ module Picture = {
 
   /** The type of a pen file, for the store. */
   let penType = "application/x-epure-pen"
-  let blobOf: (Pen.File.bytes, string) => Store.image = %raw(`(bytes, type) => new Blob([bytes], { type })`)
-  let bytesOf: Store.image => promise<Pen.File.bytes> = %raw(`async blob => new Uint8Array(await blob.arrayBuffer())`)
+  let blobOf: (
+    Pen.File.bytes,
+    string,
+  ) => Store.image = %raw(`(bytes, type) => new Blob([bytes], { type })`)
+  let bytesOf: Store.image => promise<
+    Pen.File.bytes,
+  > = %raw(`async blob => new Uint8Array(await blob.arrayBuffer())`)
 
   let read = async file => {
     let bytes = await bytesOf(file)
@@ -297,26 +312,16 @@ module Picture = {
     shown
   }
 
-  /** The telephone shows its own list: messages, photos and others. A browser
-   with no list downloads the image. */
-  let exports: Store.image => promise<unit> = %raw(`async image => {
-    const type = image.type || "image/png";
-    const name = "drawing." + (type.split("/")[1] === "jpeg" ? "jpg" : type.split("/")[1]);
-    const file = new File([image], name, { type });
-    if (navigator.canShare?.({ files: [file] })) {
-      // A browser can refuse after a wait for the image: then it downloads.
-      const shared = await navigator.share({ files: [file] }).then(
-        () => true,
-        error => error.name === "AbortError",
-      );
-      if (shared) return;
-    }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(file);
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }`)
+  let mimeOf: Store.image => string = %raw(`image => image.type`)
+  let exports = image =>
+    Saves.file(
+      image,
+      switch mimeOf(image) {
+      | "image/jpeg" => "drawing.jpg"
+      | "image/webp" => "drawing.webp"
+      | _ => "drawing.png"
+      },
+    )
 
   @react.component
   let make = (~chat, ~drawing, ~className) =>
@@ -424,11 +429,7 @@ module Bubble = {
           {who == ""
             ? React.null
             : <span className="w-4 text-lg text-muted"> {React.string(who)} </span>}
-          <Picture
-            chat
-            drawing
-            className="h-36 w-44 object-contain"
-          />
+          <Picture chat drawing className="h-36 w-44 object-contain" />
         </button>
       | None =>
         <button
@@ -490,12 +491,12 @@ module Surface = {
     let pad = Pen.Pad.make(
       ~settings=Paper.settings(~kept=Live.shelf.reads(Paper.key), ~ink=token("--ink")),
       ~onSettings=settings => Live.shelf.keeps(Paper.key, JSON.stringify(settings)),
-      ~finger=true,
       ~mobile=true,
       ~page={...Pen.Pages.defaults, desk: paper},
       ~zoom=Paper.zooms,
       ~tiles=Paper.tiles,
     )
+
     // A telephone has no room for the board: the pen opens it at each start.
     pad.boardShut = true
     pad
@@ -596,6 +597,7 @@ module Sheet = {
   let make = (~chat: Chat.t, ~place, ~onClose) => {
     let (pad, _) = React.useState(Surface.make)
     let (sending, sends) = React.useState(() => false)
+    Live.useWork(true)
     let closes = () => {
       // A swipe back no longer keeps the page.
       Pen.Browser.freesBack()
@@ -620,7 +622,9 @@ module Sheet = {
         <Round label="Close" onClick=closes d="M6 6l12 12M18 6L6 18" />
         <Round label="Send" main=true onClick={() => send()->ignore} d="M4 12h15M13 6l6 6-6 6" />
       </Bar>
-      <div className="relative min-h-0 flex-1 overflow-hidden" onPointerUp={_ => Surface.touched(pad)}>
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden" onPointerUp={_ => Surface.touched(pad)}
+      >
         <Pen.ScribbleView pad theme={Surface.theme(pad)} />
       </div>
     </section>
@@ -633,6 +637,7 @@ module Draw = {
   @react.component
   let make = () => {
     let (pad, _) = React.useState(Surface.make)
+    Live.useWork(true)
     let exports = async () =>
       switch await Surface.ends(pad) {
       | Some(image) => await Picture.exports(image)
@@ -962,6 +967,7 @@ module Dialog = {
     let (code, shows) = React.useState(() => Live.shelf.reads("signs") == Some("on"))
     let (helper, helps) = React.useState(() => Off)
     let (text, types) = React.useState(() => "")
+    Live.useWork(text != "")
     React.useEffect1(() => {
       chat.opens(id)
       Some(chat.closes)

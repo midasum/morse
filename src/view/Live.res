@@ -66,16 +66,44 @@ let starts = signed => {
   {rows, chat, ranking}
 }
 
-let (session, sets) = Tilia.signal(None)
+let (session, sets) = Tilia.signal((None: option<Tilia.readonly<session>>))
 
-// A new version of the app has the store now: this page reads nothing new.
-listen("tilia-query:replaced", () =>
-  Tilia.observe(() =>
-    if learning.rests {
-      reloads()
+/** The browser did not keep a write, so the next start does not have it. */
+let (unkept, setsUnkept) = Tilia.signal(false)
+Unkept.hears(() => setsUnkept(true))->ignore
+
+/** How many parts of the screen have work that a reload would lose. */
+let (works, setsWorks) = Tilia.signal(0)
+
+/** A part of the screen has such work, while `on`. */
+let useWork = on =>
+  React.useEffect1(() =>
+    if on {
+      setsWorks(works.value + 1)
+      Some(() => setsWorks(works.value - 1))
+    } else {
+      None
     }
-  )->ignore
+  , [on])
+
+let update = Update.make(
+  ~clock,
+  ~rests=() =>
+    learning.rests &&
+    player.id == None &&
+    works.value == 0 &&
+    session.value->Option.mapOr(true, ({data: {rows}}) => rows.pending == 0),
+  ~reloads,
 )
+Versions.watches(update.comes)
+// A new version of the app has the store now: this page reads nothing new.
+listen("tilia-query:replaced", update.comes)
+
+/** The person takes the new version during their work. */
+let updates = () =>
+  if asks("What you do now is lost. Update?") {
+    reloads()
+  }
 
 // A page has one person for its life: after a sign-out, it loads again.
 Tilia.watch(
@@ -90,6 +118,21 @@ Tilia.watch(
     | Opening | SignedOut | OldFormat => ()
     },
 )->ignore
+
+/** The message of the maker. The person can close it until the next opening. */
+let (notice, setsNotice) = Tilia.signal(None)
+let closed = ref(None)
+let looks = async () =>
+  switch await Notice.asks() {
+  | Ok(news) if news != closed.contents || news == None => setsNotice(news)
+  | _ => ()
+  }
+let closesNotice = () => {
+  closed := notice.value
+  setsNotice(None)
+}
+looks()->ignore
+Versions.returns(() => looks()->ignore)
 
 /** The person signs out. The rows leave the device. What they learned stays,
  under their own keys. */
@@ -140,5 +183,8 @@ let useKeying = (~guide="", ~onMarks=_ => (), ~onWrong=() => (), ~onMessage) => 
     made
   })
   React.useEffect0(() => Some(() => keying.cancels()))
+  let (open_, opens) = React.useState(() => false)
+  React.useEffect0(() => Some(Tilia.observe(() => opens(_ => keying.open_))))
+  useWork(open_)
   keying
 }

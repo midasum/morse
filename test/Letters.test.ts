@@ -50,7 +50,7 @@ const game = (letters = all, words: string[] = []) => {
 type Game = ReturnType<typeof game>;
 const shown = (game: Game): string[] => game.places.filter(Boolean);
 /** The letter that plays. */
-const heard = (game: Game) => shown(game).find(letter => `${keyed(letter, 140)}` === `${playing!.marks}`)!;
+const heard = (game: Game) => shown(game).find(letter => `${keyed(letter, game.unit)}` === `${playing!.marks}`)!;
 const finds = (game: Game) => {
   const letter = heard(game);
   game.touches(letter);
@@ -277,6 +277,35 @@ describe('The score', () => {
     expect(play.excited).toBe(true);
     waits(30000);
     expect([play.heat, play.excited, play.score > 900]).toEqual([0, false, true]);
+  });
+
+  it('makes the sound faster from 800 points, more and more', () => {
+    expect([0, 0.8, 0.9, 1, 1.5, 2, 9].map(bar => Number(Letters.speed(bar).toFixed(2)))).toEqual([1, 1, 1.07, 1.17, 2.01, 3.45, 3.5]);
+  });
+
+  it('has no limit in sight for a person who hears fast letters', () => {
+    const play = game();
+    const units: number[] = [];
+    while (play.moment === 'Plays') {
+      waits(400);
+      if (play.word) units.push(play.unit), play.touches(play.word);
+    }
+    expect(units[0]).toBe(140);
+    expect(units).toEqual([...units].sort((a, b) => b - a));
+    expect(units.at(-1)).toBe(40);
+    expect(play.score).toBeGreaterThan(2500);
+  });
+
+  it('gives back the usual speed when the marks help, and a slower one after a rest', () => {
+    const play = game();
+    for (let i = 0; i < 16; i++) finds(play), waits(200);
+    const fast = play.unit;
+    expect(fast).toBeLessThan(120);
+    while (play.help === 'Nothing') waits(100);
+    expect(play.unit).toBe(140);
+    finds(play);
+    waits(200);
+    expect(play.unit).toBeGreaterThan(fast);
   });
 
   it('comes after 60 seconds, and the sound stops', () => {

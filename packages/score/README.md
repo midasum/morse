@@ -2,7 +2,7 @@
 
 A score for learning games, from the experiments of Numinum.
 
-- A good answer raises a bar by 1. A mistake lowers it by 1.
+- A good answer raises a bar by 1, or by the `worth` that you give for a harder one. A mistake lowers it by 1.
 - The bar goes down slowly with time, so a good rhythm counts.
 - The score is the highest point of the bar: a mistake never takes it down.
 - The scale is a logarithm: the first answers count most, and `target` gives 1000 points.

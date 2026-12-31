@@ -135,7 +135,7 @@ let make = (
           Row.Dialogue({id: place, group: true, title: titled.title, author: id(entity.author)}),
           ...Set.fromArray(members)
           ->Set.values
-          ->Iterator.toArray
+          ->Array.fromIterator
           ->Array.map(member => seat(place, member)),
           ...messages,
           ...scores,

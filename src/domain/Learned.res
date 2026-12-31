@@ -119,24 +119,24 @@ let claims = (shelf: Shelf.t, ~who) =>
 // === In the Home
 
 /** The row of the Home. The same learning always gives the same row. */
-let row = (learned, ~me, ~language, ~revision): Row.t => Progress({
-  id: Row.progressId(me, language),
-  place: Row.homeId(me),
-  language,
-  level: learned.progress.level,
-  round: learned.progress.round,
-  points: learned.progress.points,
-  times: learned.times->Array.map(time => {...time, Times.run: None})->Times.writes,
-  scores: Scores.writes(learned.scores),
-  length: learned.length,
-  known: learned.known
-  ->Dict.toArray
-  ->Array.toSorted(((a, _), (b, _)) => String.compare(a, b))
-  ->Dict.fromArray
-  ->Known.writes,
-  letters: writesLetters(learned.letters),
-  revision,
-})
+let row = (learned, ~me, ~language, ~revision): Row.t => {
+  let known = learned.known->Dict.toArray
+  known->Array.sort(((a, _), (b, _)) => String.compare(a, b))
+  Progress({
+    id: Row.progressId(me, language),
+    place: Row.homeId(me),
+    language,
+    level: learned.progress.level,
+    round: learned.progress.round,
+    points: learned.progress.points,
+    times: learned.times->Array.map(time => {...time, Times.run: None})->Times.writes,
+    scores: Scores.writes(learned.scores),
+    length: learned.length,
+    known: known->Dict.fromArray->Known.writes,
+    letters: writesLetters(learned.letters),
+    revision,
+  })
+}
 
 let fromRow = (row: Row.t) =>
   switch row {

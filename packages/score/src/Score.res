@@ -42,13 +42,14 @@ let height = (score, rules, now) => {
   score.height *. Math.exp(-.rules.decay *. Math.max(0., now -. score.at) /. 1000.)
 }
 
-let succeeds = (score, rules, now) =>
+/** `worth` is how much the bar goes up: a harder question can give more. */
+let succeeds = (score, rules, now, ~worth=1.) =>
   if over(score, rules, now) {
     score
   } else if score.owes {
     {...score, at: now, height: height(score, rules, now), owes: false}
   } else {
-    let height = height(score, rules, now) +. 1.
+    let height = height(score, rules, now) +. worth
     {...score, at: now, height, highest: Math.max(score.highest, height)}
   }
 

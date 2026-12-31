@@ -7,7 +7,7 @@ export const hard: rules;
 export const elite: rules;
 
 export function start(now: number): t;
-export function succeeds(score: t, rules: rules, now: number): t;
+export function succeeds(score: t, rules: rules, now: number, worth?: number): t;
 export function fails(score: t, rules: rules, now: number): t;
 export function left(score: t, rules: rules, now: number): number;
 export function over(score: t, rules: rules, now: number): boolean;

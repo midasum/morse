@@ -196,8 +196,12 @@ describe('A drawing', () => {
     expect(await paul.chat.draws(id, png('a cat'))).toBe(true);
     await until(() => drawings(paul, id)[0]?.waits);
     expect(await sees(paul, drawings(paul, id)[0].drawing)).toBe('a cat');
+    expect(paul.chat.drawings()).toMatchObject([{ title: 'Mary', name: 'Paul' }]);
     paul.joins();
     await until(() => drawings(mary, id).length === 1);
+    // Sent for Paul, received for Mary.
+    expect(mary.chat.drawings()).toMatchObject([{ title: 'Paul', name: 'Paul' }]);
+    expect(Math.abs(mary.chat.drawings()[0].at - Date.now())).toBeLessThan(60000);
     expect(await sees(mary, drawings(mary, id)[0].drawing)).toBe('a cat');
   });
 });

@@ -22,6 +22,7 @@ module Asks = {
     ~children=React.null,
   ) => {
     let (value, types) = React.useState(() => "")
+    Live.useWork(value != "")
     <form
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={event => {
@@ -72,6 +73,8 @@ module SignIn = {
   @react.component
   let make = (~link=?) => {
     let (email, knows) = React.useState(() => None)
+    // The person can be in their mail, for the code.
+    Live.useWork(email != None)
     let (problem, fails) = React.useState(() => None)
     let (busy, waits) = React.useState(() => false)
     let runs = async (run, done) => {

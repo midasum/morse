@@ -82,8 +82,8 @@ module Burst = {
 /** The marks of a word fill one by one, with the sound. */
 module Fills = {
   @react.component
-  let make = (~word) => {
-    let timing = Alphabet.timing(word, Letters.unit)
+  let make = (~word, ~dot) => {
+    let timing = Alphabet.timing(word, dot)
     let begins = i => timing->Array.slice(~start=0, ~end=i)->Array.reduce(30, (sum, ms) => sum + ms)
     let letters = Alphabet.letters(word)->Array.map(letter => Alphabet.marks(Alphabet.sign(letter)))
     let before = j =>
@@ -166,7 +166,7 @@ module Stage = {
     <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
       {game.words || marks ? <Spelling game /> : React.null}
       {marks
-        ? <Fills key={game.plays->Int.toString} word=game.word />
+        ? <Fills key={game.plays->Int.toString} word=game.word dot=game.unit />
         : <span className={"size-14 rounded-full bg-sign " ++ (game.sounds ? "plays" : "")} />}
       {game.words && over && game.word != ""
         ? <Burst key={game.count->Int.toString} text=game.word />

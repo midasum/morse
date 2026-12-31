@@ -7,6 +7,85 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#3c2a5e">
     <title>Morse</title>
+    <!-- A telephone has no console: each error shows on the screen, and the person
+         can send it to radif, or copy it when that fails. It is here, in old JavaScript, so it also shows why the app
+         does not start. The address stays out: a link has a secret. -->
+    <script>
+      (function () {
+        var told = [], box, title, text, send;
+        function says(error) {
+          if (!error || told.indexOf(error) >= 0 || told.length >= 5) return;
+          told.push(error);
+          if (!box) {
+            box = document.createElement("div");
+            box.id = "errors";
+            box.setAttribute("role", "alert");
+            box.style.cssText = "position:fixed;z-index:9999;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;background:#2a2139;color:#f4eefa;font:16px/1.4 sans-serif;border-bottom:3px solid #ff7edb";
+            title = document.createElement("p");
+            text = document.createElement("pre");
+            text.style.cssText = "margin:8px 0;max-height:30vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:13px;-webkit-user-select:text;user-select:text";
+            box.appendChild(title);
+            box.appendChild(text);
+            send = button("Send", sends);
+            button("Close", function () { box.parentNode.removeChild(box); box = null; });
+            (document.body || document.documentElement).appendChild(box);
+          }
+          var app = document.querySelector("script[type=module]");
+          text.textContent = told.join("\n\n") + "\n\n" + (app ? app.src.split("/").pop() + "\n" : "") + navigator.userAgent;
+          title.textContent = "Something went wrong. Send this text to the maker of Morse?";
+          send.textContent = "Send";
+          send.disabled = false;
+          send.onclick = sends;
+        }
+        function button(name, run) {
+          var made = document.createElement("button");
+          made.textContent = name;
+          made.style.cssText = "min-height:44px;margin-right:12px;padding:0 20px;border:2px solid #ff7edb;border-radius:12px;background:none;color:inherit;font:inherit";
+          made.onclick = run;
+          box.appendChild(made);
+          return made;
+        }
+        // Nothing leaves the device before this touch. Plain text: the browser asks
+        // the server no question before it.
+        function sends() {
+          var sent = text.textContent;
+          send.disabled = true;
+          fetch("https://db.midasum.com/report", { method: "POST", credentials: "omit", referrerPolicy: "no-referrer", headers: { "Content-Type": "text/plain" }, body: sent }).then(function (answer) {
+            if (!answer.ok) throw new Error("refused");
+            if (!box || text.textContent !== sent) return;
+            title.textContent = "Sent. Thank you.";
+            send.textContent = "Sent";
+          }).catch(function () {
+            if (!box || text.textContent !== sent) return;
+            title.textContent = "Not sent. Copy this text and send it to the person who gave you Morse.";
+            send.textContent = "Copy";
+            send.disabled = false;
+            send.onclick = copies;
+          });
+        }
+        function copies() {
+          if (navigator.clipboard) navigator.clipboard.writeText(text.textContent).then(function () { send.textContent = "Copied"; }, marks);
+          else marks();
+        }
+        // The browser refused the copy: the text is ready for the menu of the person.
+        function marks() { getSelection().selectAllChildren(text); }
+        function about(error, other) {
+          if (!error) return other;
+          if (error.name === "AbortError") return "";
+          var stack = String(error.stack || "");
+          var name = String(error.message ? error.name + ": " + error.message : error);
+          return (stack.indexOf(name) >= 0 ? stack : name + "\n" + stack).split(location.hash || "\n\n\n").join("").slice(0, 1200);
+        }
+        addEventListener("error", function (event) {
+          var file = event.target && event.target !== window && event.target.src;
+          // Not a file of another site: a person can block the counter of the visits.
+          if (file) return event.target.tagName === "SCRIPT" && file.indexOf(location.origin) === 0 ? says("Not loaded: " + file) : undefined;
+          if (event.message === "Script error." || /ResizeObserver loop/.test(event.message)) return;
+          says(about(event.error, event.message));
+        }, true);
+        addEventListener("unhandledrejection", function (event) { says(about(event.reason, "")); });
+      })();
+    </script>
     <!-- On the home screen, the app has no bars of the browser. The cookie: maia
          serves the app behind its key. -->
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">

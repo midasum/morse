@@ -34,6 +34,9 @@ type talk = {
   unread: bool,
 }
 
+/** A drawing of a dialog, for a copy of all of them. */
+type drawn = {title: string, name: string, at: float, drawing: JSON.t}
+
 type t = {
   talks: array<talk>,
   /** The persons who can start a dialog with me, by name. */
@@ -57,6 +60,8 @@ type t = {
   /** A drawing goes, as a message, in this place. False: the device cannot keep
    it, and it does not go. */
   draws: (string, Store.image) => promise<bool>,
+  /** The drawings of all the dialogs, sent and received. */
+  drawings: unit => array<drawn>,
   /** The image of a drawing. */
   sees: JSON.t => promise<option<Store.image>>,
 }
@@ -327,6 +332,22 @@ let make = (~rows: Store.t, ~clock: Clock.t, ~tone: Tone.t, ~shelf: Shelf.t): t 
         true
       }
     },
+    drawings: derived(_ => () =>
+      rows.places()->Array.flatMap(place =>
+        switch talk(place) {
+        | None => []
+        | Some({title}) =>
+          ordered(place)->Array.filterMap(({order, at, author, drawing}) =>
+            drawing->Option.map(drawing => {
+              title,
+              name: name(author),
+              at: order == 0. ? at : order,
+              drawing,
+            })
+          )
+        }
+      )
+    ),
     sees: rows.opens,
   })
 }

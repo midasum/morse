@@ -27,6 +27,8 @@ type t = {
   help: help,
   /** The sound is on now. */
   sounds: bool,
+  /** The length of a dot in this sound, in ms. */
+  unit: int,
   /** The number of this sound in the game: each one starts its animation. */
   plays: int,
   /** The letters found. */
@@ -55,6 +57,14 @@ let heat = bar => bar < 0.5 ? 0. : Math.min(1., 0.3 +. 0.7 *. (bar -. 0.5) /. 0.
 
 /** The length of a dot, in ms. */
 let unit = 140
+/** How fast the sound is, for a bar: the usual speed up to 800 points, a little
+ faster at 900, two times at 1500. It follows the bar, so it slows down when the
+ person does. */
+let speed = bar => {
+  let more = Math.max(0., bar -. 0.8)
+  Math.min(3.5, 1. +. 0.6 *. more +. 1.2 *. more *. more)
+}
+
 /** The silence before the same letter or word plays again, in ms. A word needs
  more time to think. */
 let again = words => words ? 2000 : 1000
@@ -79,6 +89,8 @@ type state = {
   /** How many times this word played. */
   mutable times: int,
   mutable sounds: bool,
+  /** The speed of this sound. A fast letter gives more. */
+  mutable speed: float,
   mutable plays: int,
   mutable count: int,
   mutable score: Score.t,
@@ -107,6 +119,7 @@ let make = (
     done: 0,
     times: 0,
     sounds: false,
+    speed: 1.,
     plays: 0,
     count: 0,
     score: Score.start(clock.now()),
@@ -135,12 +148,16 @@ let make = (
   let heard = () => Alphabet.letters(state.word)[state.done]
   let help = () => state.times <= alone ? Nothing : state.times <= signs ? Signs : Letter
 
+  let faster = ms => (ms->Int.toFloat /. state.speed)->Math.round->Float.toInt
+
   let rec says = () =>
     if heard() != None {
       state.times = state.times + 1
       state.plays = state.plays + 1
       state.sounds = true
-      tone.plays(Alphabet.timing(state.word, unit), () => {
+      // With its marks, the person learns it: the usual speed.
+      state.speed = help() == Nothing ? state.score->Score.bar(rules, clock.now())->speed : 1.
+      tone.plays(Alphabet.timing(state.word, faster(unit)), () => {
         state.sounds = false
         wait := clock.after(again, says)
       })
@@ -205,6 +222,7 @@ let make = (
     done: derived(_ => state.done),
     help: derived(_ => help()),
     sounds: derived(_ => state.sounds),
+    unit: derived(_ => faster(unit)),
     plays: derived(_ => state.plays),
     count: derived(_ => state.count),
     bar: derived(_ => state.score->Score.bar(rules, state.now)),
@@ -225,7 +243,7 @@ let make = (
       | Some(right) if state.grid->Array.includes(letter) =>
         state.now = clock.now()
         if letter == right {
-          state.score = state.score->Score.succeeds(rules, state.now)
+          state.score = state.score->Score.succeeds(rules, state.now, ~worth=state.speed)
           state.count = state.count + 1
           state.done = state.done + 1
 
@@ -239,7 +257,7 @@ let make = (
             wait.contents()
             tone.stops()
             state.sounds = false
-            wait := clock.after(spells ? complete : found, next)
+            wait := clock.after(faster(spells ? complete : found), next)
           } else {
             // The word goes on. The next letter needs less help than this one.
             state.times = Math.Int.min(state.times, alone)

@@ -27,6 +27,9 @@ try {
   const page = join(out, "index.html");
   const counter = `<script src="https://cdn.counter.dev/script.js" data-id="f097e0de-b96d-4cc9-89e4-79a468b272d0" data-utcoffset="1"></script>`;
   writeFileSync(page, readFileSync(page, "utf8").replace("</head>", `  ${counter}\n  </head>`));
+  // The message of `pnpm notice` stays. It is not in dist: the service worker keeps
+  // each file of dist.
+  cpSync(join(root, "notice.json"), join(out, "notice.json"));
   // Without it, GitHub drops the files whose name starts with "_".
   writeFileSync(join(out, ".nojekyll"), "");
   runs(out, "git", "init", "--quiet", "--initial-branch", "gh-pages");
